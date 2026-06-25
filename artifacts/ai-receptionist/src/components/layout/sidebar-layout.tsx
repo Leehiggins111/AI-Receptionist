@@ -109,10 +109,8 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
           </Button>
         </header>
 
-        <main className="flex-1 overflow-y-auto bg-background p-4 md:p-8">
-          <div className="max-w-6xl mx-auto h-full">
-            {children}
-          </div>
+        <main className="flex-1 overflow-hidden bg-background">
+          {children}
         </main>
       </div>
     </div>
