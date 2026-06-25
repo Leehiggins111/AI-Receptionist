@@ -77,24 +77,43 @@ function OverviewTab({
   };
 
   const appts = getAppointmentsForCustomer(customer.id);
-  const totalSpend = appts
-    .filter(a => a.status === "completed")
-    .reduce((s, a) => s + a.pricePence, 0);
-  const visits = appts.filter(a => a.status !== "cancelled").length;
+
+  // ── Computed stats ─────────────────────────────────────────────────────────
+  const completed = appts.filter(a => a.status === "completed");
+  const totalSpend = completed.reduce((s, a) => s + a.pricePence, 0);
+  const avgSpend   = completed.length > 0 ? Math.round(totalSpend / completed.length) : 0;
+
+  const lastAppt    = completed[0] ?? null;                               // sorted newest-first
+  const lastStylist = lastAppt?.staffName ?? null;
+  const lastVisit   = lastAppt?.date ?? null;
+
+  const upcomingAppt = [...appts].filter(a => a.status === "upcoming").sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
+
+  const noShows  = appts.filter(a => a.status === "no-show").length;
+  const allPast  = appts.filter(a => a.status !== "upcoming").length;
+  const cancelled = appts.filter(a => a.status === "cancelled").length;
+  const cancelRate = allPast > 0 ? Math.round((cancelled / allPast) * 100) : 0;
+
+  const statRows: { label: string; value: string; highlight?: boolean }[] = [
+    { label: "Preferred Stylist",  value: preferredStaff?.name ?? "None" },
+    { label: "Last Stylist",       value: lastStylist ?? "—" },
+    { label: "Last Visit",         value: lastVisit ? fmtDate(lastVisit) : "—" },
+    { label: "Next Appointment",   value: upcomingAppt ? fmtDate(upcomingAppt.date) : "None" },
+    { label: "Average Spend",      value: avgSpend > 0 ? formatPrice(avgSpend) : "—" },
+    { label: "Lifetime Spend",     value: totalSpend > 0 ? formatPrice(totalSpend) : "—", highlight: true },
+    { label: "No Shows",           value: String(noShows) },
+    { label: "Cancellation Rate",  value: `${cancelRate}%` },
+  ];
 
   return (
     <div className="space-y-5">
 
-      {/* Quick stats */}
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          { label: "Total visits",  value: String(visits) },
-          { label: "Total spend",   value: formatPrice(totalSpend) },
-          { label: "Member since",  value: fmtDateShort(customer.createdAt.slice(0, 10)) },
-        ].map(({ label, value }) => (
-          <div key={label} className="rounded-xl border border-border bg-card px-3.5 py-3 text-center">
-            <p className="text-base font-bold text-foreground">{value}</p>
-            <p className="text-[10px] text-muted-foreground mt-0.5 uppercase tracking-wide">{label}</p>
+      {/* Stats grid */}
+      <div className="rounded-xl border border-border bg-card overflow-hidden divide-y divide-border">
+        {statRows.map(({ label, value, highlight }, i) => (
+          <div key={label} className={`flex items-center justify-between px-4 py-2.5 ${i % 2 === 1 ? "bg-muted/20" : ""}`}>
+            <p className="text-xs text-muted-foreground">{label}</p>
+            <p className={`text-sm font-semibold ${highlight ? "text-emerald-600" : "text-foreground"}`}>{value}</p>
           </div>
         ))}
       </div>
