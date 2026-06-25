@@ -293,62 +293,93 @@ export default function CalendarPage() {
           </div>
 
           <div className="flex flex-1 relative bg-white pb-6">
-            <div className="w-20 flex-none border-r relative select-none">
+            {/* Time axis */}
+            <div className="w-20 flex-none border-r relative select-none" style={{ minHeight: `${(END_HOUR - START_HOUR) * HOUR_HEIGHT}px` }}>
               {TIME_SLOTS.map((time, i) => (
-                <div key={i} className="absolute w-full right-2 text-xs text-muted-foreground text-right" style={{ top: `${i * SLOT_HEIGHT - 6}px` }}>
+                <div
+                  key={i}
+                  className="absolute w-full pr-2 text-xs text-muted-foreground text-right"
+                  style={{ top: `${i * SLOT_HEIGHT - 8}px` }}
+                >
                   {i % 2 === 0 ? time : ""}
                 </div>
               ))}
             </div>
 
-            <div className="flex-1 grid relative" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
-              {TIME_SLOTS.map((_, i) => (
-                <div key={i} className="col-span-full border-b border-gray-100 w-full" style={{ height: `${SLOT_HEIGHT}px`, position: 'absolute', top: `${i * SLOT_HEIGHT}px` }} />
-              ))}
-              
-              {/* Draw column dividers and available background */}
-              {days.map((_, i) => (
-                <div key={`col-${i}`} className="border-r border-gray-100 last:border-r-0 h-full relative" style={{ gridColumn: i + 1, minHeight: `${(END_HOUR - START_HOUR) * HOUR_HEIGHT}px` }}>
-                  {/* Subtle background indicating availability */}
-                  <div className="absolute inset-0 bg-emerald-50/30 -z-10" />
-                </div>
-              ))}
-
-              {/* Render current time line across the whole grid */}
-              {isSameDay(now, days[0]) || view === 'week' ? renderCurrentTimeLine() : null}
-
-              {/* Render Appointments */}
-              {appointments.map(appt => {
-                const dayIndex = days.findIndex(d => isSameDay(d, appt.start));
-                if (dayIndex === -1) return null;
-
-                const startMins = getHours(appt.start) * 60 + getMinutes(appt.start);
+            {/* Day columns — one per day, each is a self-contained relative container */}
+            <div className="flex-1 grid" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+              {days.map((day, dayIndex) => {
+                const dayAppts = appointments.filter(a => isSameDay(a.start, day));
+                const showTimeLine = isToday(day);
                 const gridStartMins = START_HOUR * 60;
-                
-                // If it starts before or ends after our visible grid, we might need to clamp or hide it
-                // For simplicity, assume it fits the grid or clamp it
-                if (startMins < gridStartMins) return null;
-
-                const durationMins = differenceInMinutes(appt.end, appt.start);
-                const top = ((startMins - gridStartMins) / 30) * SLOT_HEIGHT;
-                const height = (durationMins / 30) * SLOT_HEIGHT;
+                const totalHeight = (END_HOUR - START_HOUR) * HOUR_HEIGHT;
 
                 return (
                   <div
-                    key={appt.id}
-                    className={`absolute inset-x-1 rounded-md p-2 overflow-hidden shadow-sm transition-transform hover:scale-[1.01] cursor-pointer ${getEventStyle(appt.type)}`}
-                    style={{
-                      gridColumn: dayIndex + 1,
-                      top: `${top + 1}px`,
-                      height: `${height - 2}px`,
-                      zIndex: 10
-                    }}
+                    key={dayIndex}
+                    className="relative border-r border-gray-100 last:border-r-0"
+                    style={{ minHeight: `${totalHeight}px` }}
                   >
-                    <div className="font-semibold text-sm leading-tight truncate">{appt.title}</div>
-                    {appt.subtitle && <div className="text-xs opacity-90 truncate mt-0.5">{appt.subtitle}</div>}
-                    <div className="text-xs opacity-75 mt-1">
-                      {format(appt.start, "HH:mm")} - {format(appt.end, "HH:mm")}
-                    </div>
+                    {/* Horizontal slot lines */}
+                    {TIME_SLOTS.map((_, i) => (
+                      <div
+                        key={i}
+                        className={`absolute left-0 right-0 ${i % 2 === 0 ? 'border-t border-gray-200' : 'border-t border-gray-100'}`}
+                        style={{ top: `${i * SLOT_HEIGHT}px` }}
+                      />
+                    ))}
+
+                    {/* Available background */}
+                    <div className="absolute inset-0 bg-emerald-50/20 pointer-events-none" />
+
+                    {/* Current time indicator */}
+                    {showTimeLine && (() => {
+                      const h = getHours(now), m = getMinutes(now);
+                      if (h < START_HOUR || h >= END_HOUR) return null;
+                      const top = ((h * 60 + m) - gridStartMins) / 30 * SLOT_HEIGHT;
+                      return (
+                        <div
+                          className="absolute left-0 right-0 z-20 pointer-events-none"
+                          style={{ top: `${top}px` }}
+                        >
+                          <div className="absolute -left-1 -top-1.5 h-3 w-3 rounded-full bg-red-500" />
+                          <div className="border-t-2 border-red-500 w-full" />
+                        </div>
+                      );
+                    })()}
+
+                    {/* Appointments for this day */}
+                    {dayAppts.map(appt => {
+                      const startMins = getHours(appt.start) * 60 + getMinutes(appt.start);
+                      if (startMins < gridStartMins) return null;
+                      const durationMins = Math.max(differenceInMinutes(appt.end, appt.start), 30);
+                      const top = ((startMins - gridStartMins) / 30) * SLOT_HEIGHT;
+                      const height = (durationMins / 30) * SLOT_HEIGHT;
+
+                      return (
+                        <div
+                          key={appt.id}
+                          className={`absolute rounded-md p-2 overflow-hidden shadow-sm cursor-pointer hover:brightness-95 transition-all border ${getEventStyle(appt.type)}`}
+                          style={{
+                            top: `${top + 1}px`,
+                            height: `${height - 2}px`,
+                            left: '3px',
+                            right: '3px',
+                            zIndex: 10,
+                          }}
+                        >
+                          <div className="font-semibold text-xs leading-tight truncate">{appt.title}</div>
+                          {appt.subtitle && (
+                            <div className="text-xs opacity-80 truncate mt-0.5">{appt.subtitle}</div>
+                          )}
+                          {height >= 48 && (
+                            <div className="text-xs opacity-60 mt-1">
+                              {format(appt.start, "HH:mm")} – {format(appt.end, "HH:mm")}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })}
