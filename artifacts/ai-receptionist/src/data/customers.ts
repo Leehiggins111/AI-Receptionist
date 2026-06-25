@@ -198,6 +198,54 @@ export const DEMO_CUSTOMER_MESSAGES: CustomerMessage[] = [
   { id: "msg-5-1", customerId: 5, direction: "outbound", channel: "email", content: "Hi Ava, we haven't seen you in a while! We'd love to have you back — enjoy 15% off your next visit with code WELCOME15. Valid until 31 August. Book at thesalon.com 💛", sentAt: "2026-06-01T09:00:00Z", read: true },
 ];
 
+// ─── AI Summary placeholder data ──────────────────────────────────────────────
+// Replace the record values with a real AI call when integrating.
+// Signature to target: (customer: Customer, appointments: CustomerAppointment[]) => Promise<string[]>
+
+export const AI_SUMMARY_BULLETS: Record<number, string[]> = {
+  1: [
+    "Prefers Sarah for all cut and colour appointments",
+    "Books consistently every 5–6 weeks — highly reliable",
+    "Favours Thursday morning slots",
+    "Lifetime spend places her in the top 10% of clients",
+    "Has never missed or cancelled an appointment",
+    "VIP status — consider priority booking access",
+    "Recommend introducing a seasonal treatment package next visit",
+  ],
+  2: [
+    "Books with Samantha exclusively for colour work",
+    "Typically visits every 6–8 weeks for highlights or full colour",
+    "Prefers Wednesday afternoon appointments",
+    "Has asked about balayage — consider a consultation offer",
+    "No no-shows on record — reliable and consistent client",
+    "Recommend a loyalty reward after next visit",
+  ],
+  3: [
+    "First-time client — walk-in on 25 June 2026",
+    "No stylistic preferences recorded yet",
+    "Patch test required before any colour services",
+    "Consider a follow-up message to encourage rebooking",
+    "No appointment history to analyse yet",
+    "Recommend booking a consultation to understand her hair goals",
+  ],
+  4: [
+    "Loyal balayage client — books with Sarah every 10–12 weeks",
+    "Sensitive to bleach — always monitor processing time carefully",
+    "Prefers Saturday morning appointments",
+    "Always brings reference photos — review before starting",
+    "Olaplex treatment included every visit — upsell opportunity",
+    "Recommend a toning gloss between balayage appointments",
+  ],
+  5: [
+    "Has not booked since January 2026 — flagged as at-risk",
+    "Previously a regular — 8 visits over 4 years",
+    "Mentioned starting a new job; may have less flexibility",
+    "A win-back offer was sent 1 June 2026 — no response yet",
+    "Preferred Friday afternoon slots when active",
+    "Recommend a personal follow-up call or a targeted discount",
+  ],
+};
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 /** Returns appointments for a given customer, sorted newest first. */

@@ -3,7 +3,7 @@ import { format, parseISO } from "date-fns";
 import {
   Phone, Mail, Star, MessageSquare, Calendar,
   Pencil, Check, X, Sparkles, ShieldAlert, Heart,
-  ClipboardList, Send, ChevronRight,
+  ClipboardList, Send, ChevronRight, Bot,
 } from "lucide-react";
 import {
   Sheet, SheetContent,
@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   type Customer, type CustomerAppointment, type CustomerMessage, type CustomerStatus,
   CUSTOMER_STATUS_CONFIG, customerAvatarColor, formatPrice,
-  getAppointmentsForCustomer, DEMO_CUSTOMER_MESSAGES,
+  getAppointmentsForCustomer, DEMO_CUSTOMER_MESSAGES, AI_SUMMARY_BULLETS,
 } from "@/data/customers";
 import { useStaff } from "@/contexts/staff-context";
 
@@ -119,6 +119,23 @@ function OverviewTab({
             <p className={`text-sm font-semibold ${highlight ? "text-emerald-600" : "text-foreground"}`}>{value}</p>
           </div>
         ))}
+      </div>
+
+      {/* AI Summary */}
+      <div className="rounded-xl border border-blue-100 bg-blue-50 overflow-hidden">
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-blue-100">
+          <Bot className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+          <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">AI Summary</p>
+          <span className="ml-auto text-[10px] font-medium text-blue-400 bg-blue-100 rounded-full px-2 py-0.5">Preview</span>
+        </div>
+        <ul className="px-4 py-3 space-y-2">
+          {(AI_SUMMARY_BULLETS[customer.id] ?? ["No AI summary available yet."]).map((bullet, i) => (
+            <li key={i} className="flex items-start gap-2 text-xs text-blue-800 leading-relaxed">
+              <span className="mt-1.5 w-1 h-1 rounded-full bg-blue-400 shrink-0" />
+              {bullet}
+            </li>
+          ))}
+        </ul>
       </div>
 
       {/* Contact & preferences */}
