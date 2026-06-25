@@ -1,10 +1,13 @@
 import { useState, useRef, useEffect, useMemo } from "react";
+import { useLocation } from "wouter";
 import {
   DEMO_CONVERSATIONS,
   STATUS_CONFIG,
   type Conversation,
   type ConversationMessage,
   type MessageStatus,
+  type BookingSuggestion,
+  type TimelineSlot,
 } from "@/data/messages";
 import {
   DEMO_CUSTOMERS,
@@ -20,36 +23,15 @@ import { useStaff } from "@/contexts/staff-context";
 import { useRota } from "@/contexts/rota-context";
 import { useTimeOff } from "@/contexts/time-off-context";
 import {
-  Search,
-  Sparkles,
-  CheckCircle2,
-  AlertTriangle,
-  CalendarDays,
-  UserCheck,
-  Send,
-  Pencil,
-  Phone,
-  Clock,
-  Tag,
-  Users,
-  Scissors,
-  Star,
-  MessageSquare,
-  ChevronDown,
-  ChevronUp,
-  UserX,
-  ShieldAlert,
-  Info,
+  Search, Sparkles, CheckCircle2, AlertTriangle, CalendarDays,
+  UserCheck, Send, Pencil, Phone, Clock, Tag, Users, Scissors,
+  Star, MessageSquare, ChevronDown, ChevronUp, UserX, ShieldAlert,
+  Info, CalendarCheck, RefreshCw, ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  format,
-  parseISO,
-  differenceInMinutes,
-  differenceInHours,
-  isToday,
-  isYesterday,
+  format, parseISO, differenceInMinutes, differenceInHours, isToday, isYesterday,
 } from "date-fns";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -79,10 +61,7 @@ function formatTime(iso: string): string {
 }
 
 function avatarBg(name: string): string {
-  const colors = [
-    "#4F46E5", "#7C3AED", "#DB2777", "#059669",
-    "#D97706", "#0891B2", "#DC2626", "#2563EB",
-  ];
+  const colors = ["#4F46E5","#7C3AED","#DB2777","#059669","#D97706","#0891B2","#DC2626","#2563EB"];
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) % colors.length;
   return colors[h];
@@ -92,45 +71,40 @@ function initials(name: string): string {
   return name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 }
 
+/** "2:00pm" → minutes since midnight, e.g. 840 */
+function timeToMinutes(display: string): number {
+  const lower = display.toLowerCase().trim();
+  const isPm = lower.endsWith("pm");
+  const timePart = lower.replace(/[ap]m$/, "").trim();
+  const [hStr, mStr = "0"] = timePart.split(":");
+  let h = parseInt(hStr, 10);
+  const m = parseInt(mStr, 10);
+  if (isPm && h !== 12) h += 12;
+  if (!isPm && h === 12) h = 0;
+  return h * 60 + m;
+}
+
+/** "14:00" → minutes since midnight */
+function time24ToMinutes(t24: string): number {
+  const [h, m] = t24.split(":").map(Number);
+  return h * 60 + m;
+}
+
+/** minutes → display "2:00pm" */
+function minutesToDisplay(mins: number): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const period = h >= 12 ? "pm" : "am";
+  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+  return `${h12}:${m.toString().padStart(2, "0")}${period}`;
+}
+
 // ─── Confidence config ────────────────────────────────────────────────────────
 
 function confidenceConfig(score: number) {
-  if (score >= 90) return {
-    label: "High Confidence",
-    tier: "high",
-    borderClass:    "border-l-emerald-500",
-    headerBg:       "bg-emerald-50",
-    scoreText:      "text-emerald-700",
-    scoreBg:        "bg-emerald-100",
-    barColor:       "bg-emerald-500",
-    pillBg:         "bg-emerald-100",
-    pillText:       "text-emerald-800",
-    dotColor:       "bg-emerald-500",
-  } as const;
-  if (score >= 70) return {
-    label: "Moderate Confidence",
-    tier: "medium",
-    borderClass:    "border-l-amber-500",
-    headerBg:       "bg-amber-50",
-    scoreText:      "text-amber-700",
-    scoreBg:        "bg-amber-100",
-    barColor:       "bg-amber-500",
-    pillBg:         "bg-amber-100",
-    pillText:       "text-amber-800",
-    dotColor:       "bg-amber-500",
-  } as const;
-  return {
-    label: "Low Confidence",
-    tier: "low",
-    borderClass:    "border-l-red-500",
-    headerBg:       "bg-red-50",
-    scoreText:      "text-red-700",
-    scoreBg:        "bg-red-100",
-    barColor:       "bg-red-500",
-    pillBg:         "bg-red-100",
-    pillText:       "text-red-800",
-    dotColor:       "bg-red-500",
-  } as const;
+  if (score >= 90) return { label: "High Confidence",     tier: "high",   borderClass: "border-l-emerald-500", headerBg: "bg-emerald-50", scoreText: "text-emerald-700", barColor: "bg-emerald-500", pillBg: "bg-emerald-100", pillText: "text-emerald-800" } as const;
+  if (score >= 70) return { label: "Moderate Confidence", tier: "medium", borderClass: "border-l-amber-500",   headerBg: "bg-amber-50",   scoreText: "text-amber-700",   barColor: "bg-amber-500",   pillBg: "bg-amber-100",   pillText: "text-amber-800"   } as const;
+  return               { label: "Low Confidence",         tier: "low",    borderClass: "border-l-red-500",     headerBg: "bg-red-50",     scoreText: "text-red-700",     barColor: "bg-red-500",     pillBg: "bg-red-100",     pillText: "text-red-800"     } as const;
 }
 
 // ─── Status pill ──────────────────────────────────────────────────────────────
@@ -147,71 +121,312 @@ function StatusPill({ status }: { status: MessageStatus }) {
 
 // ─── Avatar ───────────────────────────────────────────────────────────────────
 
-function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
-  const sz =
-    size === "sm" ? "w-7 h-7 text-[10px]" :
-    size === "lg" ? "w-11 h-11 text-sm"   :
-    "w-9 h-9 text-xs";
+function Avatar({ name, size = "md", color }: { name: string; size?: "sm" | "md" | "lg"; color?: string }) {
+  const sz = size === "sm" ? "w-7 h-7 text-[10px]" : size === "lg" ? "w-11 h-11 text-sm" : "w-9 h-9 text-xs";
   return (
-    <div
-      className={`${sz} rounded-full flex items-center justify-center text-white font-bold shrink-0`}
-      style={{ backgroundColor: avatarBg(name) }}
-    >
+    <div className={`${sz} rounded-full flex items-center justify-center text-white font-bold shrink-0`}
+      style={{ backgroundColor: color ?? avatarBg(name) }}>
       {initials(name)}
     </div>
   );
 }
 
-// ─── Conversation list item ───────────────────────────────────────────────────
+// ─── AI Booking Suggestion Card ───────────────────────────────────────────────
 
-function ConvItem({ conv, selected, onClick }: { conv: Conversation; selected: boolean; onClick: () => void }) {
-  const last = conv.messages[conv.messages.length - 1];
-  const isAiDraftPending = last?.role === "ai_draft" && !last.approved;
-  const rawPreview = last?.content.replace(/\n/g, " ") ?? "";
-  const preview = (isAiDraftPending ? "✦ AI Draft: " : "") + rawPreview.slice(0, 52) + (rawPreview.length > 52 ? "…" : "");
+type SlotDisplay = "free" | "busy" | "selected" | "selected-span";
 
-  return (
-    <button
-      onClick={onClick}
-      className={[
-        "w-full text-left px-4 py-4 transition-all border-b border-slate-100 focus:outline-none",
-        "hover:bg-slate-50",
-        selected
-          ? "bg-indigo-50/70 border-l-[3px] border-l-indigo-600"
-          : "border-l-[3px] border-l-transparent",
-      ].join(" ")}
-    >
-      <div className="flex items-start gap-3">
-        <div className="relative shrink-0 mt-0.5">
-          <Avatar name={conv.customerName} size="md" />
-          {(conv.status === "new" || conv.status === "needs_human") && (
-            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-indigo-500 border-2 border-white" />
-          )}
+function computeTimeline(
+  slots: TimelineSlot[],
+  selectedTime24: string,
+  duration: number,
+): (TimelineSlot & { displayStatus: SlotDisplay })[] {
+  const selMin = time24ToMinutes(selectedTime24);
+  const endMin = selMin + duration;
+  return slots.map((s) => {
+    const slotMin = time24ToMinutes(s.time);
+    if (s.status === "busy") return { ...s, displayStatus: "busy" as const };
+    if (slotMin === selMin) return { ...s, displayStatus: "selected" as const };
+    if (slotMin > selMin && slotMin < endMin) return { ...s, displayStatus: "selected-span" as const };
+    return { ...s, displayStatus: "free" as const };
+  });
+}
+
+const SLOT_COLORS: Record<SlotDisplay, string> = {
+  free:           "bg-emerald-200 hover:bg-emerald-300 cursor-pointer",
+  busy:           "bg-slate-300 cursor-default",
+  selected:       "bg-indigo-600",
+  "selected-span":"bg-indigo-400",
+};
+
+const TYPE_LABELS: Record<BookingSuggestion["type"], { label: string; icon: React.ReactNode; bg: string; text: string }> = {
+  booking:   { label: "Booking Request",    icon: <CalendarCheck className="w-3.5 h-3.5" />, bg: "bg-indigo-100", text: "text-indigo-700" },
+  reschedule:{ label: "Reschedule Request", icon: <RefreshCw className="w-3.5 h-3.5" />,     bg: "bg-violet-100", text: "text-violet-700" },
+  rebook:    { label: "Rebook After Cancel",icon: <CalendarDays className="w-3.5 h-3.5" />,  bg: "bg-amber-100",  text: "text-amber-700" },
+};
+
+function BookingSuggestionCard({
+  suggestion,
+  onBooked,
+  onOpenCalendar,
+}: {
+  suggestion: BookingSuggestion;
+  onBooked: () => void;
+  onOpenCalendar: () => void;
+}) {
+  const [selectedTime, setSelectedTime] = useState(suggestion.primaryTime);
+  const [selectedTime24, setSelectedTime24] = useState(suggestion.primaryTime24);
+  const [showSlotPicker, setShowSlotPicker] = useState(false);
+  const [booked, setBooked] = useState(false);
+
+  const displayTimeline = useMemo(
+    () => computeTimeline(suggestion.timeline, selectedTime24, suggestion.duration),
+    [suggestion.timeline, selectedTime24, suggestion.duration],
+  );
+
+  const freeSlots = displayTimeline.filter((s) => s.status === "free");
+  const typeCfg = TYPE_LABELS[suggestion.type];
+  const price = `£${(suggestion.pricePence / 100).toFixed(0)}`;
+  const durationLabel = suggestion.duration >= 60
+    ? `${Math.floor(suggestion.duration / 60)}h${suggestion.duration % 60 > 0 ? ` ${suggestion.duration % 60}m` : ""}`
+    : `${suggestion.duration} min`;
+
+  function selectSlot(time24: string) {
+    setSelectedTime24(time24);
+    setSelectedTime(minutesToDisplay(time24ToMinutes(time24)));
+    setShowSlotPicker(false);
+  }
+
+  function handleBook() {
+    setBooked(true);
+    onBooked();
+  }
+
+  // ── Booked confirmation state ─────────────────────────────────────────────
+  if (booked) {
+    return (
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50 overflow-hidden shadow-sm mb-6">
+        <div className="flex items-center gap-2 px-5 py-3 bg-emerald-600">
+          <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
+          <p className="text-[13px] font-bold text-white">Appointment Booked</p>
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2 mb-1">
-            <p className={`text-[13px] leading-tight truncate ${selected ? "font-semibold text-indigo-900" : "font-semibold text-slate-800"}`}>
-              {conv.customerName}
-            </p>
-            <span className="text-[11px] text-slate-400 shrink-0 mt-px">{formatRelativeTime(conv.updatedAt)}</span>
+        <div className="px-5 py-5 flex items-center gap-4">
+          <div className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-sm shrink-0"
+            style={{ backgroundColor: suggestion.staffColor }}>
+            {initials(suggestion.staffName)}
           </div>
-          <p className={`text-[12px] truncate mb-2 leading-snug ${isAiDraftPending ? "text-violet-600 font-medium" : "text-slate-500"}`}>
-            {preview}
-          </p>
-          <StatusPill status={conv.status} />
+          <div>
+            <p className="font-bold text-slate-900 text-[15px]">{suggestion.staffName}</p>
+            <p className="text-[13px] text-slate-600">{suggestion.service}</p>
+            <p className="text-[13px] font-semibold text-emerald-700 mt-1">
+              {suggestion.date} · {selectedTime} · {durationLabel} · {price}
+            </p>
+          </div>
+          <CheckCircle2 className="w-8 h-8 text-emerald-500 ml-auto" />
         </div>
       </div>
-    </button>
+    );
+  }
+
+  // ── Main card ─────────────────────────────────────────────────────────────
+  return (
+    <div className="rounded-xl border border-slate-200 overflow-hidden shadow-sm mb-6">
+
+      {/* Header */}
+      <div className="flex items-center justify-between px-5 py-3 bg-slate-800">
+        <div className="flex items-center gap-2">
+          <CalendarDays className="w-4 h-4 text-slate-400 shrink-0" />
+          <span className="text-[13px] font-bold text-white">AI Booking Suggestion</span>
+        </div>
+        <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full ${typeCfg.bg} ${typeCfg.text}`}>
+          {typeCfg.icon}
+          {typeCfg.label}
+        </span>
+      </div>
+
+      {/* Rota warning */}
+      {suggestion.rotaUnconfirmed && (
+        <div className="flex items-center gap-2 px-5 py-2.5 bg-amber-50 border-b border-amber-200">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <p className="text-[12px] font-semibold text-amber-800">
+            July rota not yet confirmed — slot is provisional until the rota is published.
+          </p>
+        </div>
+      )}
+
+      {/* Appointment details */}
+      <div className="px-5 py-4 bg-white border-b border-slate-100">
+        <div className="flex items-center gap-4">
+          {/* Staff avatar + name */}
+          <div className="flex flex-col items-center gap-1.5 shrink-0">
+            <div className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-sm"
+              style={{ backgroundColor: suggestion.staffColor }}>
+              {initials(suggestion.staffName)}
+            </div>
+            <span className="text-[11px] font-bold text-slate-700">{suggestion.staffName}</span>
+          </div>
+
+          {/* Divider */}
+          <div className="w-px h-16 bg-slate-100 shrink-0" />
+
+          {/* Details */}
+          <div className="flex-1 min-w-0">
+            <p className="text-[15px] font-bold text-slate-900 mb-1">{suggestion.service}</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-slate-600">
+              <span className="flex items-center gap-1.5">
+                <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
+                {suggestion.date}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-slate-400" />
+                {durationLabel}
+              </span>
+            </div>
+          </div>
+
+          {/* Time + price highlight */}
+          <div className="shrink-0 text-right">
+            <div className="text-[28px] font-black text-indigo-700 leading-none">{selectedTime}</div>
+            <div className="text-[13px] font-semibold text-slate-500 mt-0.5">{price}</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Alternatives */}
+      <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-100">
+        <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">
+          Available alternatives
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {suggestion.alternatives.map((alt) => (
+            <button
+              key={alt.label}
+              onClick={() => { if (alt.sameDay) selectSlot(alt.time24); else { setSelectedTime(alt.label); } }}
+              className={[
+                "px-3 py-1.5 text-[12px] font-semibold rounded-lg border transition-all",
+                selectedTime === alt.label
+                  ? "bg-indigo-600 text-white border-indigo-600"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-indigo-400 hover:text-indigo-700",
+              ].join(" ")}
+            >
+              {alt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Slot picker (expanded when "Choose Another Time" is pressed) */}
+      {showSlotPicker && (
+        <div className="px-5 py-3.5 bg-indigo-50 border-b border-indigo-100">
+          <p className="text-[11px] font-bold text-indigo-600 uppercase tracking-widest mb-2.5">
+            All available times — {suggestion.date}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {freeSlots.map((s) => {
+              const tDisplay = minutesToDisplay(time24ToMinutes(s.time));
+              const isSelected = s.time === selectedTime24;
+              return (
+                <button
+                  key={s.time}
+                  onClick={() => selectSlot(s.time)}
+                  className={[
+                    "px-3 py-1.5 text-[12px] font-semibold rounded-lg border transition-all",
+                    isSelected
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-100",
+                  ].join(" ")}
+                >
+                  {tDisplay}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Timeline */}
+      <div className="px-5 py-4 bg-white border-b border-slate-100">
+        <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-3">
+          {suggestion.timelineLabel}
+        </p>
+        {/* Slot blocks */}
+        <div className="flex gap-0.5 mb-2">
+          {displayTimeline.map((s, i) => (
+            <div
+              key={i}
+              title={minutesToDisplay(time24ToMinutes(s.time))}
+              onClick={() => {
+                if (s.status === "free" && s.displayStatus !== "selected" && s.displayStatus !== "selected-span") {
+                  selectSlot(s.time);
+                }
+              }}
+              className={`flex-1 h-8 rounded-sm transition-colors ${SLOT_COLORS[s.displayStatus]}`}
+            />
+          ))}
+        </div>
+        {/* Hour labels */}
+        <div className="flex">
+          {displayTimeline.filter((_, i) => i % 2 === 0).map((s, i) => (
+            <div key={i} className="flex-1 text-[9px] text-slate-400 text-center">
+              {s.label.endsWith(":30") ? "" : s.label}
+            </div>
+          ))}
+        </div>
+        {/* Legend */}
+        <div className="flex items-center gap-4 mt-2.5">
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded-sm bg-emerald-200" />
+            <span className="text-[10px] text-slate-500">Available</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded-sm bg-slate-300" />
+            <span className="text-[10px] text-slate-500">Busy</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded-sm bg-indigo-600" />
+            <span className="text-[10px] text-slate-500">Selected</span>
+          </div>
+          <p className="text-[10px] text-slate-400 ml-auto">Click any green slot to select it</p>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="flex items-center gap-2.5 px-5 py-3.5 bg-slate-50">
+        <Button
+          size="sm"
+          className="h-9 text-[12px] gap-2 px-4 font-semibold bg-indigo-600 hover:bg-indigo-700 shadow-sm"
+          onClick={handleBook}
+        >
+          <CalendarCheck className="w-3.5 h-3.5" />
+          Book Appointment
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-9 text-[12px] gap-2 px-4 font-semibold"
+          onClick={() => setShowSlotPicker((v) => !v)}
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          Choose Another Time
+        </Button>
+        <div className="flex-1" />
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-9 text-[12px] gap-2 px-4 font-semibold text-slate-600 hover:text-indigo-700 hover:border-indigo-300"
+          onClick={onOpenCalendar}
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          Open Calendar
+        </Button>
+      </div>
+    </div>
   );
 }
 
 // ─── AI Draft Card ────────────────────────────────────────────────────────────
 
 function AiDraftCard({
-  message,
-  onSend,
-  onEdit,
-  onEscalate,
+  message, onSend, onEdit, onEscalate,
 }: {
   message: ConversationMessage;
   onSend: () => void;
@@ -221,38 +436,25 @@ function AiDraftCard({
   const score = message.confidence ?? 75;
   const cfg = confidenceConfig(score);
   const isLow = cfg.tier === "low";
-  const isHigh = cfg.tier === "high";
 
   return (
-    <div className={`rounded-xl border border-slate-200 border-l-4 ${cfg.borderClass} overflow-hidden shadow-sm mb-6`}>
-
-      {/* Human-review banner for low confidence */}
+    <div className={`rounded-xl border border-slate-200 border-l-4 ${cfg.borderClass} overflow-hidden shadow-sm mb-4`}>
       {isLow && (
         <div className="flex items-center gap-2.5 px-5 py-2.5 bg-red-600 text-white">
           <ShieldAlert className="w-4 h-4 shrink-0" />
-          <p className="text-[12px] font-semibold">
-            Human Review Recommended — Confidence below 70%, please review carefully before sending.
-          </p>
+          <p className="text-[12px] font-semibold">Human Review Recommended — Confidence below 70%, please review carefully before sending.</p>
         </div>
       )}
-
-      {/* Header: AI label + confidence + reasoning */}
       <div className={`${cfg.headerBg} px-5 py-4 border-b border-slate-200/70`}>
         <div className="flex items-start justify-between gap-4">
-
-          {/* Left: icon, title, reasoning */}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-2">
               <div className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-sm shrink-0">
                 <Sparkles className="w-3 h-3 text-white" />
               </div>
               <span className="text-[13px] font-bold text-slate-800">AI Draft Reply</span>
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${cfg.pillBg} ${cfg.pillText}`}>
-                {cfg.label}
-              </span>
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${cfg.pillBg} ${cfg.pillText}`}>{cfg.label}</span>
             </div>
-
-            {/* Reasoning */}
             <div className="flex items-start gap-2 ml-8">
               <Info className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
               <p className="text-[12px] text-slate-600 leading-snug italic">
@@ -260,76 +462,32 @@ function AiDraftCard({
               </p>
             </div>
           </div>
-
-          {/* Right: confidence score */}
           <div className="shrink-0 flex flex-col items-end gap-1.5">
-            <div className={`text-[28px] font-black leading-none ${cfg.scoreText}`}>
-              {score}%
-            </div>
+            <div className={`text-[28px] font-black leading-none ${cfg.scoreText}`}>{score}%</div>
             <div className="w-24 h-2 bg-white/70 rounded-full overflow-hidden border border-slate-200">
-              <div
-                className={`h-full rounded-full transition-all ${cfg.barColor}`}
-                style={{ width: `${score}%` }}
-              />
+              <div className={`h-full rounded-full ${cfg.barColor}`} style={{ width: `${score}%` }} />
             </div>
-            <p className={`text-[10px] font-semibold uppercase tracking-wide ${cfg.scoreText}`}>
-              Confidence
-            </p>
+            <p className={`text-[10px] font-semibold uppercase tracking-wide ${cfg.scoreText}`}>Confidence</p>
           </div>
         </div>
       </div>
-
-      {/* Reply body */}
       <div className="bg-white px-5 py-4">
         <p className="text-[13px] text-slate-800 leading-relaxed whitespace-pre-wrap">{message.content}</p>
       </div>
-
-      {/* Actions */}
       <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center gap-2.5">
-
-        {/* Send Reply — primary only if confidence is not low */}
-        <Button
-          size="sm"
-          className={[
-            "h-9 text-[12px] gap-2 px-4 font-semibold",
-            isLow
-              ? "bg-slate-200 text-slate-600 hover:bg-slate-300"
-              : "bg-emerald-600 hover:bg-emerald-700 shadow-sm",
-          ].join(" ")}
-          onClick={onSend}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          Send Reply
+        <Button size="sm"
+          className={`h-9 text-[12px] gap-2 px-4 font-semibold ${isLow ? "bg-slate-200 text-slate-600 hover:bg-slate-300" : "bg-emerald-600 hover:bg-emerald-700 shadow-sm"}`}
+          onClick={onSend}>
+          <CheckCircle2 className="w-3.5 h-3.5" /> Send Reply
         </Button>
-
-        {/* Edit Reply */}
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-9 text-[12px] gap-2 px-4 font-semibold"
-          onClick={() => onEdit(message.content)}
-        >
-          <Pencil className="w-3.5 h-3.5" />
-          Edit Reply
+        <Button size="sm" variant="outline" className="h-9 text-[12px] gap-2 px-4 font-semibold" onClick={() => onEdit(message.content)}>
+          <Pencil className="w-3.5 h-3.5" /> Edit Reply
         </Button>
-
-        {/* Divider */}
         <div className="flex-1" />
-
-        {/* Escalate to Human — primary if low confidence */}
-        <Button
-          size="sm"
-          variant={isLow ? "default" : "outline"}
-          className={[
-            "h-9 text-[12px] gap-2 px-4 font-semibold",
-            isLow
-              ? "bg-red-600 hover:bg-red-700 text-white shadow-sm"
-              : "text-slate-600 border-slate-300 hover:bg-slate-100",
-          ].join(" ")}
-          onClick={onEscalate}
-        >
-          <UserX className="w-3.5 h-3.5" />
-          Escalate to Human
+        <Button size="sm" variant={isLow ? "default" : "outline"}
+          className={`h-9 text-[12px] gap-2 px-4 font-semibold ${isLow ? "bg-red-600 hover:bg-red-700 text-white shadow-sm" : "text-slate-600 border-slate-300 hover:bg-slate-100"}`}
+          onClick={onEscalate}>
+          <UserX className="w-3.5 h-3.5" /> Escalate to Human
         </Button>
       </div>
     </div>
@@ -338,19 +496,11 @@ function AiDraftCard({
 
 // ─── Standard message bubble ──────────────────────────────────────────────────
 
-function MessageBubble({
-  message,
-  customerName,
-}: {
-  message: ConversationMessage;
-  customerName: string;
-}) {
-  // Outbound (owner sent or approved AI)
+function MessageBubble({ message, customerName }: { message: ConversationMessage; customerName: string }) {
   if (message.role === "owner" || (message.role === "ai_draft" && message.approved)) {
-    const isApprovedAi = message.role === "ai_draft" && message.approved;
     return (
       <div className="flex flex-col items-end mb-5">
-        {isApprovedAi && (
+        {message.role === "ai_draft" && message.approved && (
           <p className="text-[11px] text-violet-500 font-medium mb-1.5 flex items-center gap-1 pr-1">
             <Sparkles className="w-3 h-3" /> Sent via AI
           </p>
@@ -364,8 +514,6 @@ function MessageBubble({
       </div>
     );
   }
-
-  // Inbound customer message
   return (
     <div className="flex gap-3 mb-4">
       <Avatar name={customerName} size="sm" />
@@ -382,18 +530,14 @@ function MessageBubble({
 
 // ─── Collapsible section ──────────────────────────────────────────────────────
 
-function Section({
-  title, children, defaultOpen = true, icon,
-}: {
+function Section({ title, children, defaultOpen = true, icon }: {
   title: string; children: React.ReactNode; defaultOpen?: boolean; icon?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="border-b border-slate-100 last:border-0">
-      <button
-        onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-50/80 transition-colors"
-      >
+      <button onClick={() => setOpen(!open)}
+        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-50/80 transition-colors">
         <div className="flex items-center gap-1.5">
           {icon && <span className="text-slate-400">{icon}</span>}
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{title}</span>
@@ -413,15 +557,11 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
   const { records: timeOffRecords } = useTimeOff();
   const today = useMemo(() => new Date("2026-06-25"), []);
 
-  const brain = useMemo(
-    () => buildAiBrainContext(
-      DEMO_CUSTOMERS, DEMO_CUSTOMER_APPOINTMENTS, DEMO_CUSTOMER_MESSAGES,
-      staff.length > 0 ? staff : DEMO_STAFF, DEMO_SERVICES,
-      timeOffRecords.length > 0 ? timeOffRecords : DEMO_TIME_OFF,
-      rotas, today,
-    ),
-    [staff, timeOffRecords, rotas, today],
-  );
+  const brain = useMemo(() => buildAiBrainContext(
+    DEMO_CUSTOMERS, DEMO_CUSTOMER_APPOINTMENTS, DEMO_CUSTOMER_MESSAGES,
+    staff.length > 0 ? staff : DEMO_STAFF, DEMO_SERVICES,
+    timeOffRecords.length > 0 ? timeOffRecords : DEMO_TIME_OFF, rotas, today,
+  ), [staff, timeOffRecords, rotas, today]);
 
   const customer = DEMO_CUSTOMERS.find((c) => c.id === customerId);
   const ck = brain.customers.find((c) => c.id === customerId);
@@ -437,7 +577,6 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      {/* Identity */}
       <div className="px-4 pt-4 pb-4 border-b border-slate-100">
         <div className="flex items-center gap-3 mb-3">
           <Avatar name={customer.name} size="lg" />
@@ -461,7 +600,6 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
         </div>
       </div>
 
-      {/* Alerts */}
       {(ck.patchTestStatus.toLowerCase().includes("required") || ck.depositRequired) && (
         <div className="px-4 py-3 border-b border-slate-100 space-y-2">
           {ck.patchTestStatus.toLowerCase().includes("required") && (
@@ -482,7 +620,6 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
         </div>
       )}
 
-      {/* Appointments */}
       <Section title="Appointments" icon={<CalendarDays className="w-3 h-3" />}>
         {ck.nextAppointmentDate ? (
           <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3 mb-3">
@@ -514,7 +651,6 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
         </div>
       </Section>
 
-      {/* Preferences */}
       <Section title="Preferences" icon={<Users className="w-3 h-3" />}>
         <div className="space-y-2.5">
           {ck.preferredStylist && (
@@ -544,20 +680,16 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
         </div>
       </Section>
 
-      {/* Tags */}
       {ck.tags.length > 0 && (
         <Section title="Tags" icon={<Tag className="w-3 h-3" />} defaultOpen={false}>
           <div className="flex flex-wrap gap-1.5">
             {ck.tags.map((tag) => (
-              <span key={tag} className="text-[11px] bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-medium">
-                {tag}
-              </span>
+              <span key={tag} className="text-[11px] bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-medium">{tag}</span>
             ))}
           </div>
         </Section>
       )}
 
-      {/* AI Memory */}
       {ck.aiMemory.length > 0 && (
         <Section title="AI Memory" icon={<Sparkles className="w-3 h-3 text-violet-400" />} defaultOpen={false}>
           <div className="space-y-2.5">
@@ -565,23 +697,13 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
               <div key={i} className="flex items-start gap-2">
                 <span className="text-base leading-none mt-0.5">{m.emoji}</span>
                 <p className="flex-1 text-[12px] text-slate-700 leading-snug min-w-0">{m.fact}</p>
-                <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                  m.confidence >= 80 ? "bg-emerald-100 text-emerald-700" :
-                  m.confidence >= 65 ? "bg-blue-100 text-blue-700" :
-                  "bg-slate-100 text-slate-500"
-                }`}>{m.confidence}%</span>
+                <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${m.confidence >= 80 ? "bg-emerald-100 text-emerald-700" : m.confidence >= 65 ? "bg-blue-100 text-blue-700" : "bg-slate-100 text-slate-500"}`}>
+                  {m.confidence}%
+                </span>
               </div>
             ))}
           </div>
         </Section>
-      )}
-
-      {ck.depositRequired && (
-        <div className="px-4 py-3">
-          <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-            <p className="text-[11px] font-semibold text-amber-700">⚠️ Deposit required on all bookings</p>
-          </div>
-        </div>
       )}
     </div>
   );
@@ -590,6 +712,7 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function MessagesPage() {
+  const [, navigate] = useLocation();
   const [conversations, setConversations] = useState<Conversation[]>(DEMO_CONVERSATIONS);
   const [selectedId, setSelectedId] = useState<string>(DEMO_CONVERSATIONS[0].id);
   const [replyText, setReplyText] = useState("");
@@ -606,82 +729,53 @@ export default function MessagesPage() {
   // ── Actions ───────────────────────────────────────────────────────────────
 
   function approveDraft(convId: string) {
-    setConversations((prev) =>
-      prev.map((conv) => {
-        if (conv.id !== convId) return conv;
-        const newMsgs = conv.messages.map((m) =>
-          m.role === "ai_draft" && !m.approved
-            ? { ...m, approved: true, timestamp: new Date().toISOString() }
-            : m,
-        );
-        const nextStatus: MessageStatus =
-          conv.status === "booking_requested" ? "booking_requested" : "ai_replied";
-        return { ...conv, messages: newMsgs, status: nextStatus, updatedAt: new Date().toISOString() };
-      }),
-    );
-  }
-
-  function editDraftToReply(text: string) {
-    setReplyText(text);
+    setConversations((prev) => prev.map((conv) => {
+      if (conv.id !== convId) return conv;
+      const newMsgs = conv.messages.map((m) =>
+        m.role === "ai_draft" && !m.approved ? { ...m, approved: true, timestamp: new Date().toISOString() } : m,
+      );
+      const nextStatus: MessageStatus = conv.status === "booking_requested" ? "booking_requested" : "ai_replied";
+      return { ...conv, messages: newMsgs, status: nextStatus, updatedAt: new Date().toISOString() };
+    }));
   }
 
   function sendReply(convId: string) {
     if (!replyText.trim()) return;
-    const newMsg = {
-      id: `msg-${Date.now()}`,
-      role: "owner" as const,
-      content: replyText.trim(),
-      timestamp: new Date().toISOString(),
-    };
-    setConversations((prev) =>
-      prev.map((conv) =>
-        conv.id !== convId ? conv : {
-          ...conv,
-          messages: [...conv.messages, newMsg],
-          status: conv.status === "new" ? ("ai_replied" as MessageStatus) : conv.status,
-          updatedAt: new Date().toISOString(),
-        },
-      ),
-    );
+    const newMsg = { id: `msg-${Date.now()}`, role: "owner" as const, content: replyText.trim(), timestamp: new Date().toISOString() };
+    setConversations((prev) => prev.map((conv) =>
+      conv.id !== convId ? conv : {
+        ...conv, messages: [...conv.messages, newMsg],
+        status: conv.status === "new" ? ("ai_replied" as MessageStatus) : conv.status,
+        updatedAt: new Date().toISOString(),
+      },
+    ));
     setReplyText("");
   }
 
   function markNeedsHuman(convId: string) {
-    setConversations((prev) =>
-      prev.map((conv) =>
-        conv.id !== convId ? conv : {
-          ...conv, status: "needs_human" as MessageStatus, updatedAt: new Date().toISOString(),
-        },
-      ),
-    );
+    setConversations((prev) => prev.map((conv) =>
+      conv.id !== convId ? conv : { ...conv, status: "needs_human" as MessageStatus, updatedAt: new Date().toISOString() },
+    ));
   }
 
   function markBooked(convId: string) {
-    setConversations((prev) =>
-      prev.map((conv) =>
-        conv.id !== convId ? conv : {
-          ...conv, status: "booked" as MessageStatus, updatedAt: new Date().toISOString(),
-        },
-      ),
-    );
+    setConversations((prev) => prev.map((conv) =>
+      conv.id !== convId ? conv : { ...conv, status: "booked" as MessageStatus, updatedAt: new Date().toISOString() },
+    ));
   }
 
   function claimConversation(convId: string) {
-    setConversations((prev) =>
-      prev.map((c) =>
-        c.id !== convId ? c : {
-          ...c, status: "ai_replied" as MessageStatus, updatedAt: new Date().toISOString(),
-        },
-      ),
-    );
+    setConversations((prev) => prev.map((c) =>
+      c.id !== convId ? c : { ...c, status: "ai_replied" as MessageStatus, updatedAt: new Date().toISOString() },
+    ));
   }
 
   // ── Filters ───────────────────────────────────────────────────────────────
 
   const FILTER_TABS: { key: MessageStatus | "all"; label: string }[] = [
-    { key: "all",               label: "All" },
-    { key: "new",               label: "New" },
-    { key: "needs_human",       label: "Needs Human" },
+    { key: "all", label: "All" },
+    { key: "new", label: "New" },
+    { key: "needs_human", label: "Needs Human" },
     { key: "booking_requested", label: "Booking" },
   ];
 
@@ -706,25 +800,17 @@ export default function MessagesPage() {
   return (
     <div className="h-full flex overflow-hidden bg-white">
 
-      {/* ═══════════════ LEFT — Conversation list (~25%) ═════════════════════ */}
+      {/* ═══ LEFT — Conversation list ══════════════════════════════════════════ */}
       <div className="w-[300px] shrink-0 flex flex-col border-r border-slate-200 bg-white">
-
         <div className="px-4 pt-4 pb-3 border-b border-slate-100">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-[15px] font-bold text-slate-900">Conversations</h2>
-            <span className="text-[11px] font-medium text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
-              {conversations.length}
-            </span>
+            <span className="text-[11px] font-medium text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{conversations.length}</span>
           </div>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-700 placeholder:text-slate-400 transition"
-            />
+            <input type="text" placeholder="Search…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-8 pr-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-700 placeholder:text-slate-400 transition" />
           </div>
         </div>
 
@@ -733,21 +819,12 @@ export default function MessagesPage() {
             const count = tab.key !== "all" ? statusCounts[tab.key as keyof typeof statusCounts] : undefined;
             const active = filterStatus === tab.key;
             return (
-              <button
-                key={tab.key}
-                onClick={() => setFilterStatus(tab.key)}
-                className={[
-                  "px-2.5 py-1.5 text-[11px] font-semibold rounded-md shrink-0 transition-all",
-                  active
-                    ? "bg-white text-indigo-700 shadow-sm border border-slate-200"
-                    : "text-slate-500 hover:text-slate-700 hover:bg-white/60",
-                ].join(" ")}
-              >
+              <button key={tab.key} onClick={() => setFilterStatus(tab.key)}
+                className={["px-2.5 py-1.5 text-[11px] font-semibold rounded-md shrink-0 transition-all",
+                  active ? "bg-white text-indigo-700 shadow-sm border border-slate-200" : "text-slate-500 hover:text-slate-700 hover:bg-white/60"].join(" ")}>
                 {tab.label}
                 {count !== undefined && count > 0 && (
-                  <span className="ml-1.5 bg-indigo-600 text-white text-[9px] font-bold w-4 h-4 inline-flex items-center justify-center rounded-full">
-                    {count}
-                  </span>
+                  <span className="ml-1.5 bg-indigo-600 text-white text-[9px] font-bold w-4 h-4 inline-flex items-center justify-center rounded-full">{count}</span>
                 )}
               </button>
             );
@@ -761,19 +838,40 @@ export default function MessagesPage() {
               <p className="text-[13px]">No conversations</p>
             </div>
           ) : (
-            filteredConversations.map((conv) => (
-              <ConvItem
-                key={conv.id}
-                conv={conv}
-                selected={selectedId === conv.id}
-                onClick={() => setSelectedId(conv.id)}
-              />
-            ))
+            filteredConversations.map((conv) => {
+              const last = conv.messages[conv.messages.length - 1];
+              const isAiDraftPending = last?.role === "ai_draft" && !last.approved;
+              const rawPreview = last?.content.replace(/\n/g, " ") ?? "";
+              const preview = (isAiDraftPending ? "✦ AI Draft: " : "") + rawPreview.slice(0, 52) + (rawPreview.length > 52 ? "…" : "");
+              const sel = selectedId === conv.id;
+              return (
+                <button key={conv.id} onClick={() => setSelectedId(conv.id)}
+                  className={["w-full text-left px-4 py-4 transition-all border-b border-slate-100 focus:outline-none hover:bg-slate-50",
+                    sel ? "bg-indigo-50/70 border-l-[3px] border-l-indigo-600" : "border-l-[3px] border-l-transparent"].join(" ")}>
+                  <div className="flex items-start gap-3">
+                    <div className="relative shrink-0 mt-0.5">
+                      <Avatar name={conv.customerName} size="md" />
+                      {(conv.status === "new" || conv.status === "needs_human") && (
+                        <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-indigo-500 border-2 border-white" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2 mb-1">
+                        <p className={`text-[13px] leading-tight truncate ${sel ? "font-semibold text-indigo-900" : "font-semibold text-slate-800"}`}>{conv.customerName}</p>
+                        <span className="text-[11px] text-slate-400 shrink-0 mt-px">{formatRelativeTime(conv.updatedAt)}</span>
+                      </div>
+                      <p className={`text-[12px] truncate mb-2 leading-snug ${isAiDraftPending ? "text-violet-600 font-medium" : "text-slate-500"}`}>{preview}</p>
+                      <StatusPill status={conv.status} />
+                    </div>
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
       </div>
 
-      {/* ═══════════════ CENTRE — AI Receptionist Workspace (~50%) ══════════ */}
+      {/* ═══ CENTRE — AI Receptionist Workspace ════════════════════════════════ */}
       <div className="flex-1 flex flex-col overflow-hidden bg-slate-50">
         {selected ? (
           <>
@@ -787,43 +885,31 @@ export default function MessagesPage() {
                     <StatusPill status={selected.status} />
                   </div>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    {selected.messages.length} message{selected.messages.length !== 1 ? "s" : ""}
-                    &nbsp;·&nbsp;Last activity {formatRelativeTime(selected.updatedAt)} ago
+                    {selected.messages.length} message{selected.messages.length !== 1 ? "s" : ""}&nbsp;·&nbsp;Last activity {formatRelativeTime(selected.updatedAt)} ago
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 {selected.status === "booking_requested" && (
-                  <Button
-                    size="sm"
-                    className="h-8 text-[12px] gap-1.5 bg-emerald-600 hover:bg-emerald-700 shadow-sm"
-                    onClick={() => markBooked(selected.id)}
-                  >
-                    <CalendarDays className="w-3.5 h-3.5" />
-                    Book Appointment
+                  <Button size="sm" className="h-8 text-[12px] gap-1.5 bg-emerald-600 hover:bg-emerald-700 shadow-sm" onClick={() => markBooked(selected.id)}>
+                    <CalendarDays className="w-3.5 h-3.5" /> Book Appointment
                   </Button>
                 )}
                 {selected.status === "booked" && (
                   <div className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Booked
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Booked
                   </div>
                 )}
                 {selected.status === "needs_human" && (
                   <Button size="sm" variant="outline" className="h-8 text-[12px] gap-1.5" onClick={() => claimConversation(selected.id)}>
-                    <UserCheck className="w-3.5 h-3.5" />
-                    Claim Conversation
+                    <UserCheck className="w-3.5 h-3.5" /> Claim Conversation
                   </Button>
                 )}
                 {selected.status !== "needs_human" && selected.status !== "booked" && (
-                  <Button
-                    size="sm"
-                    variant="outline"
+                  <Button size="sm" variant="outline"
                     className="h-8 text-[12px] gap-1.5 text-amber-700 border-amber-300 hover:bg-amber-50 hover:border-amber-400"
-                    onClick={() => markNeedsHuman(selected.id)}
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    Needs Human
+                    onClick={() => markNeedsHuman(selected.id)}>
+                    <AlertTriangle className="w-3.5 h-3.5" /> Needs Human
                   </Button>
                 )}
               </div>
@@ -839,19 +925,23 @@ export default function MessagesPage() {
                         key={msg.id}
                         message={msg}
                         onSend={() => approveDraft(selected.id)}
-                        onEdit={editDraftToReply}
+                        onEdit={(text) => setReplyText(text)}
                         onEscalate={() => markNeedsHuman(selected.id)}
                       />
                     );
                   }
-                  return (
-                    <MessageBubble
-                      key={msg.id}
-                      message={msg}
-                      customerName={selected.customerName}
-                    />
-                  );
+                  return <MessageBubble key={msg.id} message={msg} customerName={selected.customerName} />;
                 })}
+
+                {/* Booking suggestion card — shown below the thread when applicable */}
+                {selected.bookingSuggestion && selected.status !== "booked" && (
+                  <BookingSuggestionCard
+                    suggestion={selected.bookingSuggestion}
+                    onBooked={() => markBooked(selected.id)}
+                    onOpenCalendar={() => navigate("/calendar")}
+                  />
+                )}
+
                 <div ref={threadEndRef} />
               </div>
             </div>
@@ -862,10 +952,7 @@ export default function MessagesPage() {
                 {pendingDraft && replyText && (
                   <div className="flex items-center gap-2 mb-2">
                     <p className="text-[11px] text-slate-500">Editing AI draft — or</p>
-                    <button
-                      className="text-[11px] text-indigo-600 font-semibold hover:underline"
-                      onClick={() => approveDraft(selected.id)}
-                    >
+                    <button className="text-[11px] text-indigo-600 font-semibold hover:underline" onClick={() => approveDraft(selected.id)}>
                       approve original instead
                     </button>
                   </div>
@@ -876,23 +963,13 @@ export default function MessagesPage() {
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                     className="w-full resize-none text-[13px] min-h-[80px] max-h-[160px] border-0 rounded-none focus:ring-0 focus-visible:ring-0 shadow-none px-4 pt-3 pb-2 text-slate-800 placeholder:text-slate-400"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                        e.preventDefault();
-                        sendReply(selected.id);
-                      }
-                    }}
+                    onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendReply(selected.id); } }}
                   />
                   <div className="flex items-center justify-between px-3 py-2 border-t border-slate-100 bg-slate-50/50">
                     <p className="text-[11px] text-slate-400">⌘ + Enter to send</p>
-                    <Button
-                      size="sm"
-                      className="h-8 text-[12px] gap-1.5 bg-indigo-600 hover:bg-indigo-700 px-4 shadow-sm disabled:opacity-40"
-                      disabled={!replyText.trim()}
-                      onClick={() => sendReply(selected.id)}
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      Send Reply
+                    <Button size="sm" className="h-8 text-[12px] gap-1.5 bg-indigo-600 hover:bg-indigo-700 px-4 shadow-sm disabled:opacity-40"
+                      disabled={!replyText.trim()} onClick={() => sendReply(selected.id)}>
+                      <Send className="w-3.5 h-3.5" /> Send Reply
                     </Button>
                   </div>
                 </div>
@@ -909,14 +986,12 @@ export default function MessagesPage() {
         )}
       </div>
 
-      {/* ═══════════════ RIGHT — Customer context (~25%) ═════════════════════ */}
+      {/* ═══ RIGHT — Customer context ═══════════════════════════════════════════ */}
       <div className="w-[260px] shrink-0 border-l border-slate-200 flex flex-col bg-white">
         <div className="px-4 py-3.5 border-b border-slate-100">
           <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Customer Details</h3>
         </div>
-        {selected ? (
-          <CustomerContextPanel customerId={selected.customerId} />
-        ) : (
+        {selected ? <CustomerContextPanel customerId={selected.customerId} /> : (
           <div className="flex-1 flex items-center justify-center p-6 text-center text-slate-400">
             <p className="text-[13px]">Select a conversation to see customer details</p>
           </div>

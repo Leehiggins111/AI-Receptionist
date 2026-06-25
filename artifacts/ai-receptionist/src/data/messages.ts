@@ -13,10 +13,40 @@ export interface ConversationMessage {
   id: string;
   role: MessageRole;
   content: string;
-  timestamp: string;      // ISO 8601
-  approved?: boolean;     // true once an ai_draft is approved and sent
-  confidence?: number;    // 0–100, present on ai_draft messages
-  reasoning?: string;     // one-sentence explanation of why this reply was chosen
+  timestamp: string;
+  approved?: boolean;
+  confidence?: number;
+  reasoning?: string;
+}
+
+// ─── Booking suggestion types ─────────────────────────────────────────────────
+
+export interface TimelineSlot {
+  time: string;   // 24h "09:00", "09:30" … used for comparison
+  label: string;  // display "9", "9:30", "10" …
+  status: "free" | "busy";
+}
+
+export interface BookingAlternative {
+  label: string;    // display e.g. "3:00pm" or "Thu 16, 9am"
+  time24: string;   // 24h "15:00" — used to update selection on timeline
+  sameDay: boolean; // false = different day, timeline won't update
+}
+
+export interface BookingSuggestion {
+  type: "booking" | "reschedule" | "rebook";
+  staffName: string;
+  staffColor: string;     // hex
+  service: string;
+  date: string;           // display "Thursday 2nd July"
+  primaryTime: string;    // display "2:00pm"
+  primaryTime24: string;  // 24h "14:00"
+  duration: number;       // minutes
+  pricePence: number;     // e.g. 4000 = £40.00
+  alternatives: BookingAlternative[];
+  timelineLabel: string;  // "Sarah · Thursday 2nd July"
+  timeline: TimelineSlot[];
+  rotaUnconfirmed?: boolean;
 }
 
 export interface Conversation {
@@ -25,6 +55,7 @@ export interface Conversation {
   customerName: string;
   status: MessageStatus;
   messages: ConversationMessage[];
+  bookingSuggestion?: BookingSuggestion;
   createdAt: string;
   updatedAt: string;
 }
@@ -35,19 +66,26 @@ export const STATUS_CONFIG: Record<
   MessageStatus,
   { label: string; bg: string; text: string; dot: string }
 > = {
-  new:               { label: "New",               bg: "bg-blue-100",    text: "text-blue-700",    dot: "bg-blue-500"    },
-  ai_replied:        { label: "AI Replied",         bg: "bg-purple-100",  text: "text-purple-700",  dot: "bg-purple-500"  },
-  needs_human:       { label: "Needs Human",        bg: "bg-amber-100",   text: "text-amber-700",   dot: "bg-amber-500"   },
-  booking_requested: { label: "Booking Requested",  bg: "bg-green-100",   text: "text-green-700",   dot: "bg-green-500"   },
-  booked:            { label: "Booked",             bg: "bg-emerald-100", text: "text-emerald-700", dot: "bg-emerald-500" },
+  new:               { label: "New",              bg: "bg-blue-100",    text: "text-blue-700",    dot: "bg-blue-500"    },
+  ai_replied:        { label: "AI Replied",        bg: "bg-purple-100",  text: "text-purple-700",  dot: "bg-purple-500"  },
+  needs_human:       { label: "Needs Human",       bg: "bg-amber-100",   text: "text-amber-700",   dot: "bg-amber-500"   },
+  booking_requested: { label: "Booking Requested", bg: "bg-green-100",   text: "text-green-700",   dot: "bg-green-500"   },
+  booked:            { label: "Booked",            bg: "bg-emerald-100", text: "text-emerald-700", dot: "bg-emerald-500" },
 };
 
-// ─── Demo data ────────────────────────────────────────────────────────────────
+// ─── Timeline helpers ─────────────────────────────────────────────────────────
+// Build a standard 9 am–5:30 pm (18 half-hour slots) block skeleton
+
+function slot(time: string, label: string, status: "free" | "busy"): TimelineSlot {
+  return { time, label, status };
+}
+
+// ─── Demo conversations ───────────────────────────────────────────────────────
 // Today: 2026-06-25T09:52:00
 
 export const DEMO_CONVERSATIONS: Conversation[] = [
 
-  // ── Ava Davis — cancel within 24 h (most recent) ──────────────────────────
+  // ── Ava Davis — cancel within 24 h ────────────────────────────────────────
   {
     id: "conv-5",
     customerId: 5,
@@ -55,6 +93,42 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
     status: "needs_human",
     createdAt: "2026-06-25T09:32:00Z",
     updatedAt: "2026-06-25T09:33:00Z",
+    bookingSuggestion: {
+      type: "rebook",
+      staffName: "Sarah",
+      staffColor: "#3B82F6",
+      service: "Cut & Blow Dry",
+      date: "Friday 3rd July",
+      primaryTime: "2:00pm",
+      primaryTime24: "14:00",
+      duration: 60,
+      pricePence: 4000,
+      alternatives: [
+        { label: "1:00pm", time24: "13:00", sameDay: true },
+        { label: "4:30pm", time24: "16:30", sameDay: true },
+      ],
+      timelineLabel: "Sarah · Friday 3rd July",
+      timeline: [
+        slot("09:00", "9",    "busy"),
+        slot("09:30", "9:30", "busy"),
+        slot("10:00", "10",   "free"),
+        slot("10:30", "10:30","free"),
+        slot("11:00", "11",   "busy"),
+        slot("11:30", "11:30","busy"),
+        slot("12:00", "12",   "busy"),  // lunch
+        slot("12:30", "12:30","busy"),  // lunch
+        slot("13:00", "1",    "free"),  // alt
+        slot("13:30", "1:30", "free"),
+        slot("14:00", "2",    "free"),  // primary
+        slot("14:30", "2:30", "free"),
+        slot("15:00", "3",    "free"),
+        slot("15:30", "3:30", "busy"),
+        slot("16:00", "4",    "busy"),
+        slot("16:30", "4:30", "free"),  // alt
+        slot("17:00", "5",    "free"),
+        slot("17:30", "5:30", "free"),
+      ],
+    },
     messages: [
       {
         id: "m5-1",
@@ -85,6 +159,43 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
     status: "booking_requested",
     createdAt: "2026-06-25T09:22:00Z",
     updatedAt: "2026-06-25T09:23:00Z",
+    bookingSuggestion: {
+      type: "booking",
+      staffName: "Sarah",
+      staffColor: "#3B82F6",
+      service: "Cut & Blow Dry",
+      date: "Thursday 2nd July",
+      primaryTime: "2:00pm",
+      primaryTime24: "14:00",
+      duration: 60,
+      pricePence: 4000,
+      alternatives: [
+        { label: "3:00pm", time24: "15:00", sameDay: true },
+        { label: "5:00pm", time24: "17:00", sameDay: true },
+      ],
+      timelineLabel: "Sarah · Thursday 2nd July",
+      rotaUnconfirmed: true,
+      timeline: [
+        slot("09:00", "9",    "free"),
+        slot("09:30", "9:30", "busy"),
+        slot("10:00", "10",   "busy"),
+        slot("10:30", "10:30","busy"),
+        slot("11:00", "11",   "free"),
+        slot("11:30", "11:30","free"),
+        slot("12:00", "12",   "busy"),  // lunch
+        slot("12:30", "12:30","busy"),  // lunch
+        slot("13:00", "1",    "free"),
+        slot("13:30", "1:30", "free"),
+        slot("14:00", "2",    "free"),  // primary
+        slot("14:30", "2:30", "free"),
+        slot("15:00", "3",    "free"),  // alt
+        slot("15:30", "3:30", "free"),
+        slot("16:00", "4",    "busy"),
+        slot("16:30", "4:30", "busy"),
+        slot("17:00", "5",    "free"),  // alt
+        slot("17:30", "5:30", "free"),
+      ],
+    },
     messages: [
       {
         id: "m1-1",
@@ -115,6 +226,43 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
     status: "ai_replied",
     createdAt: "2026-06-25T07:55:00Z",
     updatedAt: "2026-06-25T07:57:00Z",
+    bookingSuggestion: {
+      type: "reschedule",
+      staffName: "Samantha",
+      staffColor: "#8B5CF6",
+      service: "Colour Consultation",
+      date: "Wednesday 15th July",
+      primaryTime: "9:00am",
+      primaryTime24: "09:00",
+      duration: 180,
+      pricePence: 12000,
+      alternatives: [
+        { label: "Thu 16 Jul, 9am",  time24: "09:00", sameDay: false },
+        { label: "Sat 18 Jul, 9am",  time24: "09:00", sameDay: false },
+      ],
+      timelineLabel: "Samantha · Wednesday 15th July",
+      rotaUnconfirmed: true,
+      timeline: [
+        slot("09:00", "9",    "free"),  // primary (3h from here)
+        slot("09:30", "9:30", "free"),
+        slot("10:00", "10",   "free"),
+        slot("10:30", "10:30","free"),
+        slot("11:00", "11",   "free"),
+        slot("11:30", "11:30","free"),
+        slot("12:00", "12",   "busy"),  // lunch
+        slot("12:30", "12:30","busy"),  // lunch
+        slot("13:00", "1",    "busy"),
+        slot("13:30", "1:30", "busy"),
+        slot("14:00", "2",    "free"),
+        slot("14:30", "2:30", "free"),
+        slot("15:00", "3",    "free"),
+        slot("15:30", "3:30", "busy"),
+        slot("16:00", "4",    "busy"),
+        slot("16:30", "4:30", "busy"),
+        slot("17:00", "5",    "free"),
+        slot("17:30", "5:30", "busy"),
+      ],
+    },
     messages: [
       {
         id: "m2-1",
