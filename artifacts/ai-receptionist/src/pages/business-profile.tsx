@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { PageContainer } from "@/components/layout/page-container";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -113,10 +114,11 @@ export default function BusinessProfile() {
   };
 
   if (isLoading) {
-    return <div className="p-8 text-center text-muted-foreground">Loading profile...</div>;
+    return <PageContainer><div className="py-16 text-center text-muted-foreground">Loading profile...</div></PageContainer>;
   }
 
   return (
+    <PageContainer>
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Business Profile</h1>
@@ -281,5 +283,6 @@ export default function BusinessProfile() {
         </CardContent>
       </Card>
     </div>
+    </PageContainer>
   );
 }

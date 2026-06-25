@@ -7,7 +7,8 @@ import {
   MessageSquare, 
   CalendarDays,
   Menu,
-  Briefcase
+  Briefcase,
+  UserCog,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
     { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { name: "Business Profile", href: "/business-profile", icon: Building2 },
     { name: "Services", href: "/services", icon: Briefcase },
+    { name: "Staff", href: "/staff", icon: UserCog },
     { name: "Calendar", href: "/calendar", icon: CalendarDays },
     { name: "Customers", href: "/customers", icon: Users },
     { name: "Messages", href: "/messages", icon: MessageSquare },

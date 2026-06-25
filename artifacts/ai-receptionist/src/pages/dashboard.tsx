@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, MessageSquare, CalendarCheck } from "lucide-react";
+import { PageContainer } from "@/components/layout/page-container";
 
 export default function Dashboard() {
   const stats = [
@@ -24,6 +25,7 @@ export default function Dashboard() {
   ];
 
   return (
+    <PageContainer>
     <div className="space-y-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
@@ -63,5 +65,6 @@ export default function Dashboard() {
         </CardContent>
       </Card>
     </div>
+    </PageContainer>
   );
 }

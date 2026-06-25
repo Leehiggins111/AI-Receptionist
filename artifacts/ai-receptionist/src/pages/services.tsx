@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { PageContainer } from "@/components/layout/page-container";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -227,7 +228,8 @@ export default function ServicesPage() {
   const isMutating = createService.isPending || updateService.isPending;
 
   return (
-    <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
+    <PageContainer>
+    <div className="space-y-6">
       <div className="flex items-center justify-between space-y-2">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Services</h2>
@@ -529,5 +531,6 @@ export default function ServicesPage() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+    </PageContainer>
   );
 }

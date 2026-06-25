@@ -1,0 +1,2 @@
+- [Staff feature architecture](staff-architecture.md) — staff shared via React Context (StaffProvider in App.tsx); all pages consume useStaff()
+- [Calendar layout rules](calendar-layout.md) — calendar page must NOT use PageContainer; sidebar main is overflow-hidden, non-calendar pages use PageContainer for scroll+padding
