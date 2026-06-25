@@ -1,6 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, MessageSquare, CalendarCheck } from "lucide-react";
-import { PageContainer } from "@/components/layout/page-container";
 
 export default function Dashboard() {
   const stats = [

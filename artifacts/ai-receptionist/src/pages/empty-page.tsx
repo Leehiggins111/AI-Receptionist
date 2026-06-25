@@ -16,5 +16,6 @@ export default function EmptyPage({ title }: { title: string }) {
         </div>
       </div>
     </div>
+    </PageContainer>
   );
 }
