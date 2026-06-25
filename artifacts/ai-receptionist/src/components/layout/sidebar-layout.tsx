@@ -12,17 +12,22 @@ import {
   ClipboardList,
   Lightbulb,
   Brain,
+  Bell,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
+import { useNotifications } from "@/contexts/notifications-context";
+import { NotificationsPanel } from "@/components/notifications-panel";
 
 export function SidebarLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
-  const [isMobileOpen, setIsMobileOpen] = useState(false);
-  
+  const [isMobileOpen,  setIsMobileOpen]  = useState(false);
+  const [notifOpen,     setNotifOpen]     = useState(false);
+
   // Quick health check to ensure API is reachable
   useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), retry: false } });
+  const { unreadCount } = useNotifications();
 
   const navItems = [
     { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -40,6 +45,8 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
+      <NotificationsPanel open={notifOpen} onClose={() => setNotifOpen(false)} />
+
       {/* Mobile Sidebar Overlay */}
       {isMobileOpen && (
         <div 
@@ -89,6 +96,26 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
             })}
           </nav>
           
+          {/* Notifications bell */}
+          <div className="px-4 py-2 border-t border-sidebar-border">
+            <button
+              onClick={() => setNotifOpen(true)}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-md hover:bg-sidebar-accent transition-colors group"
+            >
+              <div className="flex items-center gap-3">
+                <Bell className="w-5 h-5 text-muted-foreground group-hover:text-sidebar-accent-foreground" />
+                <span className="text-sm font-medium text-sidebar-foreground group-hover:text-sidebar-accent-foreground">
+                  Notifications
+                </span>
+              </div>
+              {unreadCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-indigo-600 text-white text-[10px] font-bold">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+          </div>
+
           <div className="p-4 border-t border-sidebar-border">
             <div className="flex items-center">
               <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground font-medium">

@@ -35,6 +35,8 @@ import {
   StickyNote, Bell, Loader2, CalendarClock, Cpu, CircleCheck,
 } from "lucide-react";
 import { buildBookingTimelineEvents } from "@/lib/booking-engine";
+import { buildBookingConfirmedNotifications } from "@/data/notifications";
+import { useNotifications } from "@/contexts/notifications-context";
 import { Button }   from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -1083,6 +1085,7 @@ function CustomerContextPanel({ customerId, pendingActions, onTogglePending }: {
 
 export default function MessagesPage() {
   const [, navigate]  = useLocation();
+  const { addNotifications } = useNotifications();
   const [conversations, setConversations] = useState<Conversation[]>(DEMO_CONVERSATIONS);
   const [selectedId,  setSelectedId]  = useState<string>(DEMO_CONVERSATIONS[0].id);
   const [replyText,   setReplyText]   = useState("");
@@ -1186,11 +1189,28 @@ export default function MessagesPage() {
       },
     ));
 
+    // Fire staff notifications (owner + stylist)
+    const notifs = buildBookingConfirmedNotifications({
+      conversationId:  convId,
+      appointmentId:   null,
+      customerName:    conv.customerName,
+      service:         bs.service,
+      staffName:       bs.staffName,
+      staffId:         bs.staffId ?? 0,
+      dateLabel:       bs.date,
+      timeLabel:       bs.primaryTime,
+      durationMinutes: bs.duration,
+      pricePence:      bs.pricePence,
+      depositStatus:   "none",
+      notes:           null,
+    });
+    addNotifications(notifs);
+
     // Clear booking state after a moment
     await new Promise<void>((resolve) => setTimeout(resolve, 1800));
     setBookingConvId(null);
     setBookingStep(0);
-  }, [conversations, addTimelineEvent]);
+  }, [conversations, addTimelineEvent, addNotifications]);
 
   function claimConversation(convId: string) {
     setConversations((prev) => prev.map((c) => c.id!==convId ? c : { ...c, status:"ai_replied" as MessageStatus, updatedAt:new Date().toISOString() }));

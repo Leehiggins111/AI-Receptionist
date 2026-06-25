@@ -20,6 +20,7 @@ import { SidebarLayout } from "@/components/layout/sidebar-layout";
 import { StaffProvider } from "@/contexts/staff-context";
 import { RotaProvider } from "@/contexts/rota-context";
 import { TimeOffProvider } from "@/contexts/time-off-context";
+import { NotificationsProvider } from "@/contexts/notifications-context";
 
 const queryClient = new QueryClient();
 
@@ -60,12 +61,14 @@ function App() {
       <StaffProvider>
       <RotaProvider>
       <TimeOffProvider>
+      <NotificationsProvider>
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <Router />
           </WouterRouter>
           <Toaster />
         </TooltipProvider>
+      </NotificationsProvider>
       </TimeOffProvider>
       </RotaProvider>
       </StaffProvider>
