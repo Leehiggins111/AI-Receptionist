@@ -266,3 +266,99 @@ export function computeCustomerInsights(
     loyaltyLevel,
   };
 }
+
+// ─── AI Summary generator ─────────────────────────────────────────────────────
+// Converts computed CustomerInsights into natural language bullet points.
+// Drop-in replacement point: swap this function body with an async OpenAI call
+// when you're ready — the return type (string[]) stays identical for consumers.
+
+interface CustomerSummaryContext {
+  status: string;           // CustomerStatus
+  preferredService?: string;
+}
+
+export function generateAiSummary(
+  insights: CustomerInsights,
+  customer: CustomerSummaryContext,
+): string[] {
+  const bullets: string[] = [];
+  const has = (field: InsightField) => field.confidence > 0 && field.value !== "—";
+
+  // ── Preferred stylist + service ───────────────────────────────────────────
+  const stylistOk  = insights.preferredStylist.confidence >= 60;
+  const serviceOk  = insights.preferredService.confidence >= 50;
+  if (stylistOk && serviceOk) {
+    bullets.push(
+      `Prefers ${insights.preferredStylist.value} for ${insights.preferredService.value.toLowerCase()} appointments.`,
+    );
+  } else if (stylistOk) {
+    bullets.push(`Prefers ${insights.preferredStylist.value} for all appointments.`);
+  } else if (serviceOk) {
+    bullets.push(`Most frequently books ${insights.preferredService.value.toLowerCase()}.`);
+  }
+
+  // ── Booking interval ──────────────────────────────────────────────────────
+  if (has(insights.avgBookingInterval)) {
+    bullets.push(`Usually books every ${insights.avgBookingInterval.value.replace("~", "").trim()}.`);
+  }
+
+  // ── Preferred day + time ──────────────────────────────────────────────────
+  const dayOk  = insights.preferredDay.confidence >= 50;
+  const timeOk = insights.preferredTime.confidence >= 50;
+  if (dayOk && timeOk) {
+    bullets.push(
+      `Normally books ${insights.preferredDay.value} ${insights.preferredTime.value.toLowerCase()}s.`,
+    );
+  } else if (dayOk) {
+    bullets.push(`Typically visits on ${insights.preferredDay.value}.`);
+  } else if (timeOk) {
+    bullets.push(`Prefers ${insights.preferredTime.value.toLowerCase()} appointments.`);
+  }
+
+  // ── Average spend ─────────────────────────────────────────────────────────
+  if (has(insights.avgSpend)) {
+    bullets.push(`Average spend is ${insights.avgSpend.value} per visit.`);
+  }
+
+  // ── Loyalty / status ──────────────────────────────────────────────────────
+  if (customer.status === "vip") {
+    bullets.push("VIP customer — one of our most valued clients.");
+  } else {
+    const tier = insights.loyaltyLevel.value as LoyaltyTier;
+    if (tier === "Platinum") bullets.push("Platinum loyalty tier — our most loyal client group.");
+    else if (tier === "Gold")   bullets.push("Gold loyalty tier — consider an exclusive package offer.");
+    else if (tier === "Silver") bullets.push("Silver loyalty tier — a loyalty reward may encourage more frequent visits.");
+    else if (tier === "Bronze") bullets.push("Building loyalty — currently at Bronze tier.");
+    else                        bullets.push("New customer — a welcome follow-up message is recommended.");
+  }
+
+  // ── Reliability ───────────────────────────────────────────────────────────
+  const cancelPct  = parseFloat(insights.cancellationRate.value) || 0;
+  const noShowPct  = parseFloat(insights.noShowRate.value) || 0;
+  if (insights.cancellationRate.confidence > 0 && noShowPct === 0 && cancelPct === 0) {
+    bullets.push("Has never missed or cancelled an appointment.");
+  } else if (insights.noShowRate.confidence > 0 && noShowPct === 0) {
+    bullets.push("Has never missed an appointment.");
+  }
+  if (cancelPct > 20) {
+    bullets.push(`Cancellation rate is ${insights.cancellationRate.value} — consider a deposit policy.`);
+  }
+
+  // ── Preferred contact channel ─────────────────────────────────────────────
+  if (insights.preferredContact.confidence >= 55 && insights.preferredContact.value !== "Unknown") {
+    bullets.push(`Responds well to ${insights.preferredContact.value} reminders.`);
+  }
+
+  // ── Personalised recommendation ───────────────────────────────────────────
+  if (customer.status === "inactive") {
+    bullets.push("Has not visited recently — a win-back offer or personal call is recommended.");
+  } else if (insights.loyaltyLevel.value === "Platinum" || customer.status === "vip") {
+    bullets.push("Recommend offering a seasonal treatment or priority booking privilege.");
+  } else if (serviceOk && !insights.preferredService.value.toLowerCase().includes("colour")) {
+    bullets.push("Has not had colour services — a consultation offer may be well received.");
+  } else {
+    bullets.push("Recommend confirming the next appointment at checkout.");
+  }
+
+  return bullets;
+}

@@ -15,10 +15,13 @@ import { Badge } from "@/components/ui/badge";
 import {
   type Customer, type CustomerAppointment, type CustomerMessage, type CustomerStatus,
   CUSTOMER_STATUS_CONFIG, customerAvatarColor, formatPrice,
-  getAppointmentsForCustomer, DEMO_CUSTOMER_MESSAGES, AI_SUMMARY_BULLETS,
+  getAppointmentsForCustomer, DEMO_CUSTOMER_MESSAGES,
   BOOKING_PREFERENCES,
 } from "@/data/customers";
-import { computeCustomerInsights, LOYALTY_COLOURS, type LoyaltyTier } from "@/lib/customer-learning-engine";
+import {
+  computeCustomerInsights, generateAiSummary,
+  LOYALTY_COLOURS, type LoyaltyTier,
+} from "@/lib/customer-learning-engine";
 import { useStaff } from "@/contexts/staff-context";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -205,7 +208,7 @@ function OverviewTab({
           <span className="ml-auto text-[10px] font-medium text-blue-400 bg-blue-100 rounded-full px-2 py-0.5">Preview</span>
         </div>
         <ul className="px-4 py-3 space-y-2">
-          {(AI_SUMMARY_BULLETS[customer.id] ?? ["No AI summary available yet."]).map((bullet, i) => (
+          {generateAiSummary(insights, customer).map((bullet, i) => (
             <li key={i} className="flex items-start gap-2 text-xs text-blue-800 leading-relaxed">
               <span className="mt-1.5 w-1 h-1 rounded-full bg-blue-400 shrink-0" />
               {bullet}
