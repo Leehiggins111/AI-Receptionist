@@ -108,10 +108,13 @@ function OverviewTab({
   return (
     <div className="space-y-5">
 
-      {/* Stats grid */}
+      {/* Customer Snapshot */}
       <div className="rounded-xl border border-border bg-card overflow-hidden divide-y divide-border">
+        <div className="px-4 py-3 bg-muted/30">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Customer Snapshot</p>
+        </div>
         {statRows.map(({ label, value, highlight }, i) => (
-          <div key={label} className={`flex items-center justify-between px-4 py-2.5 ${i % 2 === 1 ? "bg-muted/20" : ""}`}>
+          <div key={label} className={`flex items-center justify-between px-4 py-2.5 ${i % 2 === 0 ? "bg-muted/10" : ""}`}>
             <p className="text-xs text-muted-foreground">{label}</p>
             <p className={`text-sm font-semibold ${highlight ? "text-emerald-600" : "text-foreground"}`}>{value}</p>
           </div>
@@ -462,7 +465,7 @@ export function CustomerSheet({ customer, onClose, onSave }: Props) {
         <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col overflow-hidden">
           <TabsList className="shrink-0 rounded-none border-b border-border bg-transparent h-10 px-6 justify-start gap-0 w-full">
             {[
-              { value: "overview", label: "Overview" },
+              { value: "overview", label: "Profile" },
               { value: "history",  label: "Appointments" },
               { value: "notes",    label: "Notes" },
               { value: "messages", label: "Messages" },
