@@ -1,15 +1,16 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: AI Receptionist API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: business-profile
+    description: Business profile operations
 paths:
   /healthz:
     get:
@@ -24,6 +25,40 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /business-profile:
+    get:
+      operationId: getBusinessProfile
+      tags: [business-profile]
+      summary: Get business profile
+      description: Returns the business profile for the current business
+      responses:
+        "200":
+          description: Business profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessProfile"
+        "404":
+          description: Not found
+    put:
+      operationId: upsertBusinessProfile
+      tags: [business-profile]
+      summary: Create or update business profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessProfileInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessProfile"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +69,78 @@ components:
       required:
         - status
 
+    OpeningHours:
+      type: object
+      properties:
+        monday:
+          type: ["string", "null"]
+        tuesday:
+          type: ["string", "null"]
+        wednesday:
+          type: ["string", "null"]
+        thursday:
+          type: ["string", "null"]
+        friday:
+          type: ["string", "null"]
+        saturday:
+          type: ["string", "null"]
+        sunday:
+          type: ["string", "null"]
+
+    BusinessProfile:
+      type: object
+      required:
+        - id
+        - businessName
+        - businessType
+        - ownerName
+        - phone
+        - email
+      properties:
+        id:
+          type: integer
+        businessName:
+          type: string
+        businessType:
+          type: string
+        ownerName:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        website:
+          type: ["string", "null"]
+        address:
+          type: ["string", "null"]
+        openingHours:
+          $ref: "#/components/schemas/OpeningHours"
+
+    BusinessProfileInput:
+      type: object
+      required:
+        - businessName
+        - businessType
+        - ownerName
+        - phone
+        - email
+      properties:
+        businessName:
+          type: string
+          minLength: 1
+        businessType:
+          type: string
+          minLength: 1
+        ownerName:
+          type: string
+          minLength: 1
+        phone:
+          type: string
+        email:
+          type: string
+        website:
+          type: string
+        address:
+          type: string
+        openingHours:
+          $ref: "#/components/schemas/OpeningHours"
