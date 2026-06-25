@@ -9,8 +9,18 @@ import {
   useUpdateService,
   useDeleteService,
   getListServicesQueryKey,
+  createService as createServiceFn,
   type Service,
 } from "@workspace/api-client-react";
+
+const DEMO_SERVICES = [
+  { name: "Dry Cut", price: 25, durationMinutes: 30, description: null, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true },
+  { name: "Cut & Blow Dry", price: 40, durationMinutes: 60, description: null, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true },
+  { name: "Kids Cut", price: 15, durationMinutes: 30, description: null, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true },
+  { name: "Full Colour", price: 95, durationMinutes: 180, description: null, requiresConsultation: true, requiresDeposit: true, aiCanAutoBook: false },
+  { name: "Highlights", price: 90, durationMinutes: 150, description: null, requiresConsultation: true, requiresDeposit: true, aiCanAutoBook: false },
+  { name: "Balayage", price: 120, durationMinutes: 180, description: null, requiresConsultation: true, requiresDeposit: true, aiCanAutoBook: false },
+];
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,6 +92,21 @@ export default function ServicesPage() {
 
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [serviceToDelete, setServiceToDelete] = useState<Service | null>(null);
+
+  const [isSeeding, setIsSeeding] = useState(false);
+
+  const handleSeedData = async () => {
+    setIsSeeding(true);
+    try {
+      await Promise.all(DEMO_SERVICES.map((s) => createServiceFn(s)));
+      await queryClient.invalidateQueries({ queryKey: getListServicesQueryKey() });
+      toast({ title: "Demo data added", description: "6 hair salon services have been added." });
+    } catch {
+      toast({ title: "Failed to seed data", variant: "destructive" });
+    } finally {
+      setIsSeeding(false);
+    }
+  };
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -211,6 +236,18 @@ export default function ServicesPage() {
           </p>
         </div>
         <div className="flex items-center space-x-2">
+          <Button
+            variant="outline"
+            onClick={handleSeedData}
+            disabled={isSeeding}
+          >
+            {isSeeding ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="mr-2 h-4 w-4" />
+            )}
+            Seed Demo Data
+          </Button>
           <Button onClick={openCreateDialog} className="bg-primary hover:bg-primary/90 text-primary-foreground">
             <Plus className="mr-2 h-4 w-4" /> Add Service
           </Button>
@@ -252,9 +289,9 @@ export default function ServicesPage() {
                   <TableRow key={service.id}>
                     <TableCell className="font-medium">{service.name}</TableCell>
                     <TableCell>
-                      {new Intl.NumberFormat("en-US", {
+                      {new Intl.NumberFormat("en-GB", {
                         style: "currency",
-                        currency: "USD",
+                        currency: "GBP",
                       }).format(service.price)}
                     </TableCell>
                     <TableCell>{service.durationMinutes} min</TableCell>
@@ -335,7 +372,7 @@ export default function ServicesPage() {
                   name="price"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Price ($)</FormLabel>
+                      <FormLabel>Price (£)</FormLabel>
                       <FormControl>
                         <Input
                           type="number"
