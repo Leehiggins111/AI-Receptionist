@@ -40,7 +40,10 @@ export type TimelineEventType =
   | "booking_preference_learned"
   | "escalated_to_staff"
   | "smart_action_used"
-  | "note_added";
+  | "note_added"
+  | "booking_requested"
+  | "availability_checked"
+  | "calendar_updated";
 
 export interface TimelineDetail {
   label: string;
@@ -93,10 +96,12 @@ export interface BookingAlternative {
 
 export interface BookingSuggestion {
   type: "booking" | "reschedule" | "rebook";
+  staffId: number;
   staffName: string;
   staffColor: string;
   service: string;
   date: string;
+  dateISO: string;           // "YYYY-MM-DD" for engine queries
   primaryTime: string;
   primaryTime24: string;
   duration: number;
@@ -174,10 +179,12 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
     updatedAt: "2026-06-25T09:33:00Z",
     bookingSuggestion: {
       type: "rebook",
+      staffId: 1,
       staffName: "Sarah",
       staffColor: "#3B82F6",
       service: "Cut & Blow Dry",
       date: "Friday 3rd July",
+      dateISO: "2026-07-03",
       primaryTime: "2:00pm", primaryTime24: "14:00",
       duration: 60, pricePence: 4000,
       alternatives: [
@@ -277,10 +284,12 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
     updatedAt: "2026-06-25T09:23:00Z",
     bookingSuggestion: {
       type: "booking",
+      staffId: 1,
       staffName: "Sarah",
       staffColor: "#3B82F6",
       service: "Cut & Blow Dry",
       date: "Thursday 2nd July",
+      dateISO: "2026-07-02",
       primaryTime: "2:00pm", primaryTime24: "14:00",
       duration: 60, pricePence: 4000,
       alternatives: [
@@ -371,10 +380,12 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
     updatedAt: "2026-06-25T07:57:00Z",
     bookingSuggestion: {
       type: "reschedule",
+      staffId: 2,
       staffName: "Samantha",
       staffColor: "#8B5CF6",
       service: "Colour Consultation",
       date: "Wednesday 15th July",
+      dateISO: "2026-07-15",
       primaryTime: "9:00am", primaryTime24: "09:00",
       duration: 180, pricePence: 12000,
       alternatives: [

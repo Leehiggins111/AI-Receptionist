@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useLocation } from "wouter";
 import {
   DEMO_CONVERSATIONS,
@@ -32,8 +32,9 @@ import {
   Info, CalendarCheck, RefreshCw, ExternalLink, CheckSquare, Square,
   ListChecks, Lightbulb, HelpCircle, PlusCircle, ClipboardList, Zap,
   Banknote, CreditCard, Brain, BookOpen, TriangleAlert, Bolt,
-  StickyNote, Bell,
+  StickyNote, Bell, Loader2, CalendarClock, Cpu, CircleCheck,
 } from "lucide-react";
+import { buildBookingTimelineEvents } from "@/lib/booking-engine";
 import { Button }   from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -159,6 +160,9 @@ const EVENT_CFG: Record<TimelineEventType, EventCfg> = {
   escalated_to_staff:         { label: "Escalated to Staff",        Icon: UserX,         dotBg: "bg-orange-500",  badgeBg: "bg-orange-100",  badgeText: "text-orange-700",  cardBorder: "border-orange-200",  cardBg: "bg-orange-50/40",   iconColor: "text-orange-500"  },
   smart_action_used:          { label: "Smart Action",              Icon: Bolt,          dotBg: "bg-indigo-400",  badgeBg: "bg-indigo-100",  badgeText: "text-indigo-700",  cardBorder: "border-indigo-200",  cardBg: "bg-indigo-50/40",   iconColor: "text-indigo-400"  },
   note_added:                 { label: "Note Added",                Icon: StickyNote,    dotBg: "bg-slate-400",   badgeBg: "bg-slate-100",   badgeText: "text-slate-600",   cardBorder: "border-slate-200",   cardBg: "bg-slate-50",       iconColor: "text-slate-400"   },
+  booking_requested:          { label: "Booking Requested",         Icon: CalendarClock, dotBg: "bg-blue-500",    badgeBg: "bg-blue-100",    badgeText: "text-blue-700",    cardBorder: "border-blue-200",    cardBg: "bg-blue-50/40",     iconColor: "text-blue-500"    },
+  availability_checked:       { label: "Availability Checked",      Icon: Cpu,           dotBg: "bg-indigo-400",  badgeBg: "bg-indigo-100",  badgeText: "text-indigo-700",  cardBorder: "border-indigo-200",  cardBg: "bg-indigo-50/30",   iconColor: "text-indigo-400"  },
+  calendar_updated:           { label: "Calendar Updated",          Icon: CalendarCheck, dotBg: "bg-emerald-400", badgeBg: "bg-emerald-100", badgeText: "text-emerald-700", cardBorder: "border-emerald-200", cardBg: "bg-emerald-50/30",  iconColor: "text-emerald-500" },
 };
 
 // ─── Single timeline event card ───────────────────────────────────────────────
@@ -168,11 +172,13 @@ function TimelineEventCard({
   isLast,
   expanded,
   onToggle,
+  isNew,
 }: {
   event: TimelineEvent;
   isLast: boolean;
   expanded: boolean;
   onToggle: () => void;
+  isNew?: boolean;
 }) {
   const cfg     = EVENT_CFG[event.type];
   const IconEl  = cfg.Icon;
@@ -180,7 +186,7 @@ function TimelineEventCard({
   const bodyShort = event.body && event.body.length > 120 ? event.body.slice(0, 117) + "…" : event.body;
 
   return (
-    <div className="flex gap-0">
+    <div className={`flex gap-0 ${isNew ? "animate-slide-in-up" : ""}`}>
       {/* Left: dot + vertical line */}
       <div className="flex flex-col items-center w-8 shrink-0">
         <div className={`w-3 h-3 rounded-full border-2 border-white shadow-sm mt-0.5 shrink-0 ${cfg.dotBg}`} />
@@ -256,7 +262,10 @@ function TimelineEventCard({
 
 // ─── Activity feed (timeline) ─────────────────────────────────────────────────
 
-function ConversationActivityFeed({ events }: { events: TimelineEvent[] }) {
+function ConversationActivityFeed({ events, newEventIds }: {
+  events: TimelineEvent[];
+  newEventIds: Set<string>;
+}) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   function toggle(id: string) {
@@ -270,7 +279,7 @@ function ConversationActivityFeed({ events }: { events: TimelineEvent[] }) {
   // Group by calendar day
   const grouped: { dayKey: string; label: string; events: TimelineEvent[] }[] = [];
   for (const ev of events) {
-    const dayKey = ev.timestamp.slice(0, 10); // "2026-06-25"
+    const dayKey = ev.timestamp.slice(0, 10);
     const last = grouped[grouped.length - 1];
     if (last?.dayKey === dayKey) {
       last.events.push(ev);
@@ -279,14 +288,13 @@ function ConversationActivityFeed({ events }: { events: TimelineEvent[] }) {
     }
   }
 
-  const allEvents = events; // for isLast tracking
+  const allEvents = events;
   let globalIdx = 0;
 
   return (
     <div className="py-4">
       {grouped.map((group) => (
         <div key={group.dayKey}>
-          {/* Date divider */}
           <div className="flex items-center gap-3 mb-4 px-1">
             <div className="flex-1 h-px bg-slate-200" />
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap px-1">
@@ -295,7 +303,6 @@ function ConversationActivityFeed({ events }: { events: TimelineEvent[] }) {
             <div className="flex-1 h-px bg-slate-200" />
           </div>
 
-          {/* Events in this day */}
           {group.events.map((ev) => {
             const currentIdx = globalIdx++;
             const isLast = currentIdx === allEvents.length - 1;
@@ -306,6 +313,7 @@ function ConversationActivityFeed({ events }: { events: TimelineEvent[] }) {
                 isLast={isLast}
                 expanded={expandedIds.has(ev.id)}
                 onToggle={() => toggle(ev.id)}
+                isNew={newEventIds.has(ev.id)}
               />
             );
           })}
@@ -575,7 +583,7 @@ function AiDraftCard({ message, onSend, onEdit, onEscalate }: {
   );
 }
 
-// ─── Booking Suggestion Card ──────────────────────────────────────────────────
+// ─── Booking Summary Card ─────────────────────────────────────────────────────
 
 type SlotDisplay = "free"|"busy"|"selected"|"selected-span";
 function computeTimeline(slots: TimelineSlot[], sel24: string, dur: number): (TimelineSlot & { displayStatus: SlotDisplay })[] {
@@ -595,156 +603,305 @@ const SLOT_COLORS: Record<SlotDisplay, string> = {
   "selected-span": "bg-indigo-400",
 };
 const BK_TYPE_LABELS = {
-  booking:   { label: "Booking Request",     bg: "bg-indigo-100", text: "text-indigo-700" },
-  reschedule:{ label: "Reschedule Request",  bg: "bg-violet-100", text: "text-violet-700" },
+  booking:   { label: "New Booking",         bg: "bg-blue-100",   text: "text-blue-700"   },
+  reschedule:{ label: "Reschedule",          bg: "bg-violet-100", text: "text-violet-700" },
   rebook:    { label: "Rebook After Cancel", bg: "bg-amber-100",  text: "text-amber-700"  },
 } as const;
 
-function BookingSuggestionCard({ suggestion, onBooked, onOpenCalendar }: {
-  suggestion: BookingSuggestion; onBooked: () => void; onOpenCalendar: () => void;
+const BOOKING_CONFIRM_STEPS = [
+  { label: "Booking Requested",     Icon: CalendarClock },
+  { label: "Availability Checked",  Icon: Cpu           },
+  { label: "Appointment Confirmed", Icon: CalendarCheck },
+  { label: "Calendar Updated",      Icon: CalendarDays  },
+  { label: "AI Memory Updated",     Icon: Brain         },
+];
+
+function BookingSummaryCard({
+  suggestion,
+  customerName,
+  isConfirming,
+  confirmStep,
+  onConfirm,
+  onOpenCalendar,
+}: {
+  suggestion: BookingSuggestion;
+  customerName: string;
+  isConfirming: boolean;
+  confirmStep: number;
+  onConfirm: () => void;
+  onOpenCalendar: () => void;
 }) {
-  const [selTime,   setSelTime]   = useState(suggestion.primaryTime);
   const [selTime24, setSelTime24] = useState(suggestion.primaryTime24);
-  const [showPicker,setShowPicker]= useState(false);
-  const [booked,    setBooked]    = useState(false);
+  const [selTime,   setSelTime]   = useState(suggestion.primaryTime);
+  const [showSchedule, setShowSchedule] = useState(false);
 
   const tl = useMemo(() => computeTimeline(suggestion.timeline, selTime24, suggestion.duration), [suggestion.timeline, selTime24, suggestion.duration]);
-  const freeSlots = tl.filter((s) => s.status === "free");
-  const typeCfg   = BK_TYPE_LABELS[suggestion.type];
-  const price     = `£${(suggestion.pricePence / 100).toFixed(0)}`;
-  const durLabel  = suggestion.duration >= 60
-    ? `${Math.floor(suggestion.duration/60)}h${suggestion.duration%60>0?` ${suggestion.duration%60}m`:""}` : `${suggestion.duration} min`;
+  const typeCfg  = BK_TYPE_LABELS[suggestion.type];
+  const price    = `£${(suggestion.pricePence / 100).toFixed(0)}`;
+  const durLabel = suggestion.duration >= 60
+    ? `${Math.floor(suggestion.duration / 60)}h${suggestion.duration % 60 > 0 ? ` ${suggestion.duration % 60}m` : ""}`
+    : `${suggestion.duration} min`;
+  const isBlocked = !!suggestion.rotaUnconfirmed;
 
-  function pick(t24: string) { setSelTime24(t24); setSelTime(minutesToDisplay(time24ToMinutes(t24))); setShowPicker(false); }
+  function pick(t24: string) {
+    setSelTime24(t24);
+    setSelTime(minutesToDisplay(time24ToMinutes(t24)));
+  }
 
-  if (booked) return (
-    <div className="rounded-xl border border-emerald-200 bg-emerald-50 overflow-hidden shadow-sm mb-6">
-      <div className="flex items-center gap-2 px-5 py-3 bg-emerald-600">
-        <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
-        <p className="text-[13px] font-bold text-white">Appointment Booked</p>
-      </div>
-      <div className="px-5 py-5 flex items-center gap-4">
-        <div className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-sm shrink-0" style={{ backgroundColor: suggestion.staffColor }}>{initials(suggestion.staffName)}</div>
-        <div>
-          <p className="font-bold text-slate-900 text-[15px]">{suggestion.staffName}</p>
-          <p className="text-[13px] text-slate-600">{suggestion.service}</p>
-          <p className="text-[13px] font-semibold text-emerald-700 mt-1">{suggestion.date} · {selTime} · {durLabel} · {price}</p>
-        </div>
-        <CheckCircle2 className="w-8 h-8 text-emerald-500 ml-auto" />
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="rounded-xl border border-slate-200 overflow-hidden shadow-sm mb-6">
-      <div className="flex items-center justify-between px-5 py-3 bg-slate-800">
-        <div className="flex items-center gap-2"><CalendarDays className="w-4 h-4 text-slate-400 shrink-0" /><span className="text-[13px] font-bold text-white">AI Booking Suggestion</span></div>
-        <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full ${typeCfg.bg} ${typeCfg.text}`}>{typeCfg.label}</span>
-      </div>
-      {suggestion.rotaUnconfirmed && (
-        <div className="flex items-center gap-2 px-5 py-2.5 bg-amber-50 border-b border-amber-200">
-          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-          <p className="text-[12px] font-semibold text-amber-800">July rota not yet confirmed — slot is provisional until the rota is published.</p>
-        </div>
-      )}
-      <div className="px-5 py-4 bg-white border-b border-slate-100">
-        <div className="flex items-center gap-4">
-          <div className="flex flex-col items-center gap-1.5 shrink-0">
-            <div className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-sm" style={{ backgroundColor: suggestion.staffColor }}>{initials(suggestion.staffName)}</div>
-            <span className="text-[11px] font-bold text-slate-700">{suggestion.staffName}</span>
+  // ── Confirmation progress view ─────────────────────────────────────────────
+  if (isConfirming || confirmStep === 6) {
+    const allDone = confirmStep === 6;
+    return (
+      <div className="rounded-xl border border-indigo-200 overflow-hidden shadow-md mb-6 animate-fade-in-scale">
+        <div className={`flex items-center justify-between px-5 py-3 ${allDone ? "bg-emerald-600" : "bg-indigo-700"}`}>
+          <div className="flex items-center gap-2">
+            {allDone
+              ? <CircleCheck className="w-4 h-4 text-white shrink-0" />
+              : <Loader2 className="w-4 h-4 text-white shrink-0 animate-spin" />}
+            <span className="text-[13px] font-bold text-white">
+              {allDone ? "Appointment Confirmed!" : "Confirming Appointment…"}
+            </span>
           </div>
-          <div className="w-px h-16 bg-slate-100 shrink-0" />
-          <div className="flex-1 min-w-0">
-            <p className="text-[15px] font-bold text-slate-900 mb-1">{suggestion.service}</p>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-slate-600">
-              <span className="flex items-center gap-1.5"><CalendarDays className="w-3.5 h-3.5 text-slate-400" />{suggestion.date}</span>
-              <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-slate-400" />{durLabel}</span>
+          {allDone && (
+            <span className="text-[11px] font-semibold text-emerald-100 bg-emerald-700 px-2.5 py-0.5 rounded-full">
+              ✓ All steps complete
+            </span>
+          )}
+        </div>
+        <div className="px-5 py-3 bg-white border-b border-slate-100">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm shrink-0"
+              style={{ backgroundColor: suggestion.staffColor }}>
+              {initials(suggestion.staffName)}
+            </div>
+            <div>
+              <p className="text-[13px] font-bold text-slate-900">{suggestion.staffName} · {suggestion.service}</p>
+              <p className="text-[12px] text-slate-500">{suggestion.date} · {selTime} · {durLabel} · {price}</p>
             </div>
           </div>
-          <div className="shrink-0 text-right">
-            <div className="text-[28px] font-black text-indigo-700 leading-none">{selTime}</div>
-            <div className="text-[13px] font-semibold text-slate-500 mt-0.5">{price}</div>
+        </div>
+        <div className="px-5 py-4 bg-slate-50 space-y-2.5">
+          {BOOKING_CONFIRM_STEPS.map((step, idx) => {
+            const stepNum  = idx + 1;
+            const isDone   = confirmStep > stepNum;
+            const isActive = confirmStep === stepNum;
+            const StepIcon = step.Icon;
+            return (
+              <div key={step.label} className={`flex items-center gap-3 transition-all duration-300 ${(isDone || isActive) ? "opacity-100" : "opacity-30"}`}>
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-all duration-300 ${isDone ? "bg-emerald-500" : isActive ? "bg-indigo-600" : "bg-slate-200"}`}>
+                  {isDone
+                    ? <CheckCircle2 className="w-4 h-4 text-white" />
+                    : isActive
+                      ? <StepIcon className="w-3.5 h-3.5 text-white animate-step-pulse" />
+                      : <StepIcon className="w-3.5 h-3.5 text-slate-400" />}
+                </div>
+                <span className={`text-[12px] font-semibold ${isDone ? "text-emerald-700" : isActive ? "text-indigo-700" : "text-slate-400"}`}>
+                  {step.label}
+                </span>
+                {isDone   && <span className="text-[10px] text-emerald-600 font-bold ml-auto">✓</span>}
+                {isActive && <Loader2 className="w-3 h-3 text-indigo-500 animate-spin ml-auto" />}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // ── Normal view ────────────────────────────────────────────────────────────
+  return (
+    <div className="rounded-xl border border-slate-200 overflow-hidden shadow-sm mb-6">
+
+      {/* Header */}
+      <div className="flex items-center justify-between px-5 py-3 bg-slate-800">
+        <div className="flex items-center gap-2">
+          <CalendarDays className="w-4 h-4 text-slate-400 shrink-0" />
+          <span className="text-[13px] font-bold text-white">AI Booking Suggestion</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ${typeCfg.bg} ${typeCfg.text}`}>
+            {typeCfg.label}
+          </span>
+          {isBlocked ? (
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+              <AlertTriangle className="w-3 h-3" /> Rota Unconfirmed
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+              <CheckCircle2 className="w-3 h-3" /> Ready to Confirm
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Booking Summary Grid */}
+      <div className="bg-white border-b border-slate-100">
+        <div className="px-5 pt-4 pb-1">
+          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Booking Summary</p>
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
+                <Users className="w-3.5 h-3.5 text-slate-400" />Customer
+              </span>
+              <div className="flex items-center gap-1.5">
+                <div className="w-4 h-4 rounded-full bg-indigo-600 flex items-center justify-center text-white text-[8px] font-bold">
+                  {initials(customerName)}
+                </div>
+                <span className="text-[12px] font-semibold text-slate-800">{customerName}</span>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
+                <Scissors className="w-3.5 h-3.5 text-slate-400" />Stylist
+              </span>
+              <div className="flex items-center gap-1.5">
+                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: suggestion.staffColor }} />
+                <span className="text-[12px] font-semibold text-slate-800">{suggestion.staffName}</span>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
+                <Sparkles className="w-3.5 h-3.5 text-slate-400" />Service
+              </span>
+              <span className="text-[12px] font-semibold text-slate-800">{suggestion.service}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
+                <CalendarDays className="w-3.5 h-3.5 text-slate-400" />Date
+              </span>
+              <span className="text-[12px] font-semibold text-slate-800">{suggestion.date}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
+                <Clock className="w-3.5 h-3.5 text-slate-400" />Time
+              </span>
+              <span className="text-[16px] font-black text-indigo-700 leading-none">{selTime}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
+                <Clock className="w-3.5 h-3.5 text-slate-400" />Duration
+              </span>
+              <span className="text-[12px] font-semibold text-slate-800">{durLabel}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
+                <Banknote className="w-3.5 h-3.5 text-slate-400" />Price
+              </span>
+              <span className="text-[12px] font-bold text-slate-800">{price}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
+                <Info className="w-3.5 h-3.5 text-slate-400" />Status
+              </span>
+              {isBlocked
+                ? <span className="text-[11px] font-bold text-amber-700">⚠ Rota Unconfirmed</span>
+                : <span className="text-[11px] font-bold text-emerald-700">✓ Ready to Confirm</span>}
+            </div>
           </div>
         </div>
+
+        {/* Alternative slots */}
+        {suggestion.alternatives.length > 0 && (
+          <div className="px-5 py-3">
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Alternative Times</p>
+            <div className="flex flex-wrap gap-1.5">
+              {suggestion.alternatives.map((alt) => (
+                <button
+                  key={alt.time24}
+                  onClick={() => { if (alt.sameDay) pick(alt.time24); }}
+                  className={[
+                    "px-3 py-1.5 text-[11px] font-semibold rounded-lg border transition-all",
+                    alt.time24 === selTime24
+                      ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                      : "bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-300",
+                  ].join(" ")}>
+                  {alt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
-      <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-100">
-        <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2.5">Available alternatives</p>
-        <div className="flex flex-wrap gap-2">
-          {suggestion.alternatives.map((alt) => (
-            <button key={alt.label} onClick={() => { if (alt.sameDay) pick(alt.time24); else setSelTime(alt.label); }}
-              className={["px-3 py-1.5 text-[12px] font-semibold rounded-lg border transition-all", selTime === alt.label ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-700 border-slate-200 hover:border-indigo-400 hover:text-indigo-700"].join(" ")}>
-              {alt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      {showPicker && (
-        <div className="px-5 py-3.5 bg-indigo-50 border-b border-indigo-100">
-          <p className="text-[11px] font-bold text-indigo-600 uppercase tracking-widest mb-2.5">All available times — {suggestion.date}</p>
-          <div className="flex flex-wrap gap-2">
-            {freeSlots.map((s) => (
-              <button key={s.time} onClick={() => pick(s.time)}
-                className={["px-3 py-1.5 text-[12px] font-semibold rounded-lg border transition-all", s.time === selTime24 ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-100"].join(" ")}>
-                {minutesToDisplay(time24ToMinutes(s.time))}
-              </button>
+
+      {/* Schedule toggle */}
+      <button
+        onClick={() => setShowSchedule(v => !v)}
+        className="w-full flex items-center justify-between px-5 py-2.5 bg-slate-50 border-b border-slate-100 hover:bg-slate-100 transition-colors text-left">
+        <span className="text-[11px] font-semibold text-slate-600 flex items-center gap-1.5">
+          <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
+          {showSchedule ? "Hide schedule" : "Show schedule"}
+        </span>
+        {showSchedule ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
+      </button>
+
+      {showSchedule && (
+        <div className="px-5 py-4 bg-white border-b border-slate-100">
+          <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-3">{suggestion.timelineLabel}</p>
+          <div className="flex gap-0.5 mb-2">
+            {tl.map((s, i) => (
+              <div key={i}
+                title={minutesToDisplay(time24ToMinutes(s.time))}
+                onClick={() => { if (s.status === "free" && s.displayStatus !== "selected" && s.displayStatus !== "selected-span") pick(s.time); }}
+                className={`flex-1 h-8 rounded-sm transition-colors ${SLOT_COLORS[s.displayStatus]}`} />
             ))}
+          </div>
+          <div className="flex">
+            {tl.filter((_, i) => i % 2 === 0).map((s, i) => (
+              <div key={i} className="flex-1 text-[9px] text-slate-400 text-center">
+                {s.label.endsWith(":30") ? "" : s.label}
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center gap-4 mt-2.5">
+            <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-sm bg-emerald-200" /><span className="text-[10px] text-slate-500">Available</span></div>
+            <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-sm bg-slate-300" /><span className="text-[10px] text-slate-500">Busy</span></div>
+            <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-sm bg-indigo-600" /><span className="text-[10px] text-slate-500">Selected</span></div>
+            <p className="text-[10px] text-slate-400 ml-auto">Click any green slot to change time</p>
           </div>
         </div>
       )}
-      <div className="px-5 py-4 bg-white border-b border-slate-100">
-        <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-3">{suggestion.timelineLabel}</p>
-        <div className="flex gap-0.5 mb-2">
-          {tl.map((s, i) => (
-            <div key={i} title={minutesToDisplay(time24ToMinutes(s.time))}
-              onClick={() => { if (s.status === "free" && s.displayStatus !== "selected" && s.displayStatus !== "selected-span") pick(s.time); }}
-              className={`flex-1 h-8 rounded-sm transition-colors ${SLOT_COLORS[s.displayStatus]}`} />
-          ))}
-        </div>
-        <div className="flex">{tl.filter((_,i) => i%2===0).map((s,i) => <div key={i} className="flex-1 text-[9px] text-slate-400 text-center">{s.label.endsWith(":30")?"":s.label}</div>)}</div>
-        <div className="flex items-center gap-4 mt-2.5">
-          <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-sm bg-emerald-200" /><span className="text-[10px] text-slate-500">Available</span></div>
-          <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-sm bg-slate-300" /><span className="text-[10px] text-slate-500">Busy</span></div>
-          <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-sm bg-indigo-600" /><span className="text-[10px] text-slate-500">Selected</span></div>
-          <p className="text-[10px] text-slate-400 ml-auto">Click any green slot to select it</p>
-        </div>
-      </div>
-      {/* Rota-unconfirmed booking block */}
-      {suggestion.rotaUnconfirmed && (
-        <div className="px-5 py-3.5 bg-amber-50 border-t border-amber-200">
+
+      {/* Rota block warning */}
+      {isBlocked && (
+        <div className="px-5 py-3.5 bg-amber-50 border-b border-amber-200">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
               <p className="text-[12px] font-bold text-amber-800">Booking blocked — rota not confirmed</p>
               <p className="text-[11px] text-amber-700 mt-0.5">
-                The July rota hasn't been published yet. Confirm the rota before booking to avoid committing
-                to a slot that may not be available.
+                The July rota hasn't been published yet. Confirm the rota before booking to avoid
+                committing to a slot that may not be available.
               </p>
             </div>
           </div>
         </div>
       )}
 
+      {/* Action bar */}
       <div className="flex items-center gap-2.5 px-5 py-3.5 bg-slate-50">
         <Button
           size="sm"
-          disabled={!!suggestion.rotaUnconfirmed}
-          title={suggestion.rotaUnconfirmed ? "Publish the July rota before confirming this appointment" : undefined}
+          disabled={isBlocked}
+          title={isBlocked ? "Publish the July rota before confirming this appointment" : undefined}
           className={[
-            "h-9 text-[12px] gap-2 px-4 font-semibold",
-            suggestion.rotaUnconfirmed
+            "h-9 text-[12px] gap-2 px-4 font-semibold transition-all",
+            isBlocked
               ? "bg-slate-200 text-slate-400 border-slate-200 cursor-not-allowed"
-              : "bg-indigo-600 hover:bg-indigo-700 shadow-sm",
+              : "bg-indigo-600 hover:bg-indigo-700 shadow-sm hover:shadow-md",
           ].join(" ")}
-          onClick={() => { if (!suggestion.rotaUnconfirmed) { setBooked(true); onBooked(); } }}
+          onClick={() => { if (!isBlocked) onConfirm(); }}
         >
           <CalendarCheck className="w-3.5 h-3.5" />
-          {suggestion.rotaUnconfirmed ? "Rota unconfirmed" : "Book Appointment"}
+          {isBlocked ? "Rota unconfirmed" : "Confirm Booking"}
         </Button>
-        <Button size="sm" variant="outline" className="h-9 text-[12px] gap-2 px-4 font-semibold" onClick={() => setShowPicker(v=>!v)}>
+        <Button size="sm" variant="outline" className="h-9 text-[12px] gap-2 px-4 font-semibold"
+          onClick={() => setShowSchedule(true)}>
           <RefreshCw className="w-3.5 h-3.5" /> Choose Another Time
         </Button>
         <div className="flex-1" />
-        <Button size="sm" variant="outline" className="h-9 text-[12px] gap-2 px-4 font-semibold text-slate-600 hover:text-indigo-700 hover:border-indigo-300" onClick={onOpenCalendar}>
+        <Button size="sm" variant="outline"
+          className="h-9 text-[12px] gap-2 px-4 font-semibold text-slate-600 hover:text-indigo-700 hover:border-indigo-300"
+          onClick={onOpenCalendar}>
           <ExternalLink className="w-3.5 h-3.5" /> Open Calendar
         </Button>
       </div>
@@ -931,6 +1088,9 @@ export default function MessagesPage() {
   const [replyText,   setReplyText]   = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus,setFilterStatus]= useState<MessageStatus|"all">("all");
+  const [bookingConvId, setBookingConvId] = useState<string|null>(null);
+  const [bookingStep,   setBookingStep]   = useState<number>(0);
+  const [newEventIds,   setNewEventIds]   = useState<Set<string>>(new Set());
   const threadEndRef  = useRef<HTMLDivElement>(null);
   const selected = conversations.find((c) => c.id === selectedId)!;
 
@@ -981,13 +1141,56 @@ export default function MessagesPage() {
     addTimelineEvent(convId, { id:makeId(), type:"escalated_to_staff", timestamp:new Date().toISOString(), title:"Escalated to Staff", actor:"AI", body:"Conversation handed to a team member for review.", details:[{ label:"Reason", value:"Manual escalation by staff or AI confidence below threshold" }] });
   }
 
-  function markBooked(convId: string) {
+  const triggerBookingConfirmation = useCallback(async (convId: string) => {
     const conv = conversations.find((c) => c.id === convId);
+    if (!conv?.bookingSuggestion) return;
+    const bs = conv.bookingSuggestion;
+    const events = buildBookingTimelineEvents({
+      customerName:       conv.customerName,
+      staffName:          bs.staffName,
+      service:            bs.service,
+      dateLabel:          bs.date,
+      timeLabel:          bs.primaryTime,
+      durationMinutes:    bs.duration,
+      pricePence:         bs.pricePence,
+      alternativesChecked: bs.alternatives.length,
+    });
+
+    setBookingConvId(convId);
+    setBookingStep(0);
+    setNewEventIds(new Set());
+
+    // Inject each event sequentially with animated delays
+    const delays = [0, 800, 600, 600, 600];
+    let cumulative = 0;
+    for (let i = 0; i < events.length; i++) {
+      cumulative += delays[i];
+      const ev = events[i];
+      const step = i + 1;
+      await new Promise<void>((resolve) => setTimeout(resolve, cumulative));
+      setBookingStep(step);
+      setNewEventIds((prev) => new Set([...prev, ev.id]));
+      addTimelineEvent(convId, ev);
+      cumulative = 0;
+    }
+
+    // Step 6 = all done; update status
+    await new Promise<void>((resolve) => setTimeout(resolve, 600));
+    setBookingStep(6);
     setConversations((prev) => prev.map((c) =>
-      c.id !== convId ? c : { ...c, status:"booked" as MessageStatus, journeyStage:"booked" as JourneyStage, updatedAt:new Date().toISOString() },
+      c.id !== convId ? c : {
+        ...c,
+        status: "booked" as MessageStatus,
+        journeyStage: "booked" as JourneyStage,
+        updatedAt: new Date().toISOString(),
+      },
     ));
-    addTimelineEvent(convId, { id:makeId(), type:"appointment_booked", timestamp:new Date().toISOString(), title:"Appointment Booked", actor:"Staff", body: conv?.bookingSuggestion ? `${conv.bookingSuggestion.staffName} · ${conv.bookingSuggestion.service} · ${conv.bookingSuggestion.date} · ${conv.bookingSuggestion.primaryTime}` : "Appointment confirmed.", details:conv?.bookingSuggestion ? [{ label:"Service", value:conv.bookingSuggestion.service }, { label:"Date", value:`${conv.bookingSuggestion.date} · ${conv.bookingSuggestion.primaryTime}` }, { label:"Price", value:`£${(conv.bookingSuggestion.pricePence/100).toFixed(0)}` }] : [] });
-  }
+
+    // Clear booking state after a moment
+    await new Promise<void>((resolve) => setTimeout(resolve, 1800));
+    setBookingConvId(null);
+    setBookingStep(0);
+  }, [conversations, addTimelineEvent]);
 
   function claimConversation(convId: string) {
     setConversations((prev) => prev.map((c) => c.id!==convId ? c : { ...c, status:"ai_replied" as MessageStatus, updatedAt:new Date().toISOString() }));
@@ -1122,7 +1325,7 @@ export default function MessagesPage() {
             <div className="flex-1 overflow-y-auto px-6 py-2">
               <div className="max-w-2xl mx-auto">
                 {/* Activity feed */}
-                <ConversationActivityFeed events={selected.timeline} />
+                <ConversationActivityFeed events={selected.timeline} newEventIds={newEventIds} />
 
                 {/* Workspace: Smart Actions + AI Draft + Booking Suggestion */}
                 {pendingDraft && (
@@ -1135,7 +1338,7 @@ export default function MessagesPage() {
                       rotaUnconfirmed={selected.bookingSuggestion?.rotaUnconfirmed}
                       onSetReply={setReplyText}
                       onNeedsHuman={() => markNeedsHuman(selected.id)}
-                      onMarkBooked={() => markBooked(selected.id)}
+                      onMarkBooked={() => triggerBookingConfirmation(selected.id)}
                     />
                     <AiDraftCard
                       message={pendingDraft}
@@ -1146,10 +1349,13 @@ export default function MessagesPage() {
                   </>
                 )}
 
-                {selected.bookingSuggestion && selected.status!=="booked" && (
-                  <BookingSuggestionCard
+                {selected.bookingSuggestion && selected.status !== "booked" && (
+                  <BookingSummaryCard
                     suggestion={selected.bookingSuggestion}
-                    onBooked={() => markBooked(selected.id)}
+                    customerName={selected.customerName}
+                    isConfirming={bookingConvId === selected.id && bookingStep > 0 && bookingStep < 6}
+                    confirmStep={bookingConvId === selected.id ? bookingStep : 0}
+                    onConfirm={() => triggerBookingConfirmation(selected.id)}
                     onOpenCalendar={() => navigate("/calendar")}
                   />
                 )}
