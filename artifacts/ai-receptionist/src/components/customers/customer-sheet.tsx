@@ -4,6 +4,7 @@ import {
   Phone, Mail, Star, MessageSquare, Calendar,
   Pencil, Check, X, Sparkles, ShieldAlert, Heart,
   ClipboardList, Send, ChevronRight, Bot, TrendingUp, Activity,
+  Brain, Shield, Scissors,
 } from "lucide-react";
 import {
   Sheet, SheetContent,
@@ -22,8 +23,9 @@ import {
 } from "@/data/customers";
 import {
   computeCustomerInsights, generateAiSummary, computeHealthScore, generateCustomerTags,
+  generateAiMemory,
   LOYALTY_COLOURS, HEALTH_TIER_CONFIG,
-  type LoyaltyTier,
+  type LoyaltyTier, type AiMemoryEntry, type AiMemoryCategory,
 } from "@/lib/customer-learning-engine";
 import { useStaff } from "@/contexts/staff-context";
 
@@ -552,6 +554,113 @@ function NotesTab({
   );
 }
 
+// ─── AI Memory tab ────────────────────────────────────────────────────────────
+
+const MEMORY_CATEGORY_META: Record<AiMemoryCategory, { label: string; icon: React.ReactNode }> = {
+  stylist:       { label: "Stylist",           icon: <Scissors className="h-3.5 w-3.5" /> },
+  booking:       { label: "Booking Patterns",  icon: <Calendar className="h-3.5 w-3.5" /> },
+  service:       { label: "Services",          icon: <Sparkles className="h-3.5 w-3.5" /> },
+  spend:         { label: "Spend",             icon: <TrendingUp className="h-3.5 w-3.5" /> },
+  behaviour:     { label: "Behaviour",         icon: <Activity className="h-3.5 w-3.5" /> },
+  communication: { label: "Communication",     icon: <MessageSquare className="h-3.5 w-3.5" /> },
+};
+
+function confidenceStyle(c: number): string {
+  if (c >= 80) return "bg-emerald-50 text-emerald-700 border border-emerald-200";
+  if (c >= 65) return "bg-blue-50 text-blue-700 border border-blue-200";
+  if (c >= 50) return "bg-amber-50 text-amber-700 border border-amber-200";
+  return "bg-slate-100 text-slate-500 border border-slate-200";
+}
+
+function confidenceLabel(c: number): string {
+  if (c >= 88) return "Very high";
+  if (c >= 72) return "High";
+  if (c >= 55) return "Moderate";
+  return "Learning…";
+}
+
+function AiMemoryTab({ customer }: { customer: Customer }) {
+  const appts = getAppointmentsForCustomer(customer.id);
+  const msgs  = DEMO_CUSTOMER_MESSAGES.filter(m => m.customerId === customer.id);
+  const insights = useMemo(() => computeCustomerInsights(appts, msgs), [appts, msgs]);
+  const memory   = useMemo(() => generateAiMemory(insights, appts, msgs), [insights, appts, msgs]);
+
+  // Group by category, preserving confidence-desc order within each group
+  const grouped = useMemo(() => {
+    const order: AiMemoryCategory[] = [
+      "stylist", "booking", "service", "spend", "behaviour", "communication",
+    ];
+    const map = new Map<AiMemoryCategory, AiMemoryEntry[]>();
+    for (const cat of order) map.set(cat, []);
+    for (const e of memory) map.get(e.category)?.push(e);
+    return order.map(cat => ({ cat, entries: map.get(cat)! })).filter(g => g.entries.length > 0);
+  }, [memory]);
+
+  return (
+    <div className="space-y-5">
+
+      {/* Protection notice */}
+      <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+        <Shield className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+        <div>
+          <p className="text-[12px] font-semibold text-amber-800 leading-snug">Medical &amp; allergy information is never auto-modified</p>
+          <p className="text-[11px] text-amber-700 mt-0.5 leading-snug">AI Memory only learns from appointment patterns and messages. All clinical notes stay in the Notes tab under your full control.</p>
+        </div>
+      </div>
+
+      {memory.length === 0 ? (
+        <div className="flex flex-col items-center justify-center h-40 border-2 border-dashed rounded-xl text-muted-foreground gap-2">
+          <Brain className="h-7 w-7 text-muted-foreground/30" />
+          <p className="text-sm">Not enough data yet</p>
+          <p className="text-xs text-muted-foreground/70">AI Memory builds automatically after a few visits</p>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {grouped.map(({ cat, entries }) => {
+            const meta = MEMORY_CATEGORY_META[cat];
+            return (
+              <div key={cat}>
+                {/* Category header */}
+                <div className="flex items-center gap-1.5 text-muted-foreground mb-2">
+                  {meta.icon}
+                  <p className="text-[11px] font-semibold uppercase tracking-wider">{meta.label}</p>
+                </div>
+
+                {/* Entries */}
+                <div className="space-y-2">
+                  {entries.map(e => (
+                    <div
+                      key={e.id}
+                      className="flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-3 hover:border-muted-foreground/20 transition-colors"
+                    >
+                      <span className="text-base shrink-0 mt-0.5">{e.emoji}</span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-foreground leading-snug">{e.fact}</p>
+                        <p className="text-[11px] text-muted-foreground mt-1">{e.basis}</p>
+                      </div>
+                      <div className="shrink-0 text-right flex flex-col items-end gap-1">
+                        <span className={`inline-flex items-center rounded-full text-[10px] font-bold px-2 py-0.5 tabular-nums ${confidenceStyle(e.confidence)}`}>
+                          {e.confidence}%
+                        </span>
+                        <span className="text-[10px] text-muted-foreground">{confidenceLabel(e.confidence)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Footer */}
+          <p className="text-[11px] text-muted-foreground/60 text-center pb-1">
+            AI Memory updates automatically as new appointments are completed
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Messages tab ─────────────────────────────────────────────────────────────
 
 const CHANNEL_LABEL: Record<CustomerMessage["channel"], string> = {
@@ -675,6 +784,7 @@ export function CustomerSheet({ customer, onClose, onSave }: Props) {
             {[
               { value: "overview", label: "Profile" },
               { value: "history",  label: "Appointments" },
+              { value: "memory",   label: "AI Memory" },
               { value: "notes",    label: "Notes" },
               { value: "messages", label: "Messages" },
             ].map(({ value, label }) => (
@@ -695,6 +805,9 @@ export function CustomerSheet({ customer, onClose, onSave }: Props) {
             </TabsContent>
             <TabsContent value="history" className="p-6 m-0">
               <AppointmentHistoryTab customer={customer} />
+            </TabsContent>
+            <TabsContent value="memory" className="p-6 m-0">
+              <AiMemoryTab customer={customer} />
             </TabsContent>
             <TabsContent value="notes" className="p-6 m-0">
               <NotesTab customer={customer} onSave={handlePartialSave} />

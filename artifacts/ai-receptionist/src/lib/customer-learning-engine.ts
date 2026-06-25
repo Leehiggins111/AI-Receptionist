@@ -37,6 +37,24 @@ export interface CustomerInsights {
 
 export type LoyaltyTier = "New" | "Bronze" | "Silver" | "Gold" | "Platinum";
 
+export type AiMemoryCategory =
+  | "stylist"
+  | "booking"
+  | "service"
+  | "spend"
+  | "behaviour"
+  | "communication";
+
+export interface AiMemoryEntry {
+  id: string;
+  category: AiMemoryCategory;
+  emoji: string;
+  fact: string;           // Human-readable sentence
+  confidence: number;     // 0–100
+  basis: string;          // e.g. "6 of 7 past visits"
+  learnedAt: string;      // ISO timestamp — when last confirmed by data
+}
+
 export const LOYALTY_COLOURS: Record<LoyaltyTier, string> = {
   New:      "text-slate-600  bg-slate-100  border-slate-200",
   Bronze:   "text-amber-700  bg-amber-50   border-amber-200",
@@ -710,4 +728,239 @@ export function generateCustomerTags(
   }
 
   return tags;
+}
+
+// ─── AI Memory ────────────────────────────────────────────────────────────────
+// Derives a structured list of learned facts from appointment history and
+// messages. Each fact carries a confidence score and the evidence that backs it.
+// Medical / allergy information is NEVER generated here — that stays in Notes.
+
+export function generateAiMemory(
+  insights: CustomerInsights,
+  appointments: CustomerAppointment[],
+  messages: CustomerMessage[],
+): AiMemoryEntry[] {
+  const entries: AiMemoryEntry[] = [];
+  const completed = appointments.filter(a => isCompletedStatus(a.status));
+  const allPast   = appointments.filter(a => isPastAppointment(a.status));
+  const noShows   = appointments.filter(a => isNoShowStatus(a.status)).length;
+  const cancelled = appointments.filter(a => isCancelledStatus(a.status)).length;
+  const now       = new Date().toISOString();
+
+  const add = (e: Omit<AiMemoryEntry, "learnedAt">) => {
+    if (e.confidence > 0) entries.push({ ...e, learnedAt: now });
+  };
+
+  // ── Stylist preference ────────────────────────────────────────────────────
+  if (insights.preferredStylist.confidence > 0 && insights.preferredStylist.value !== "—") {
+    add({
+      id: "stylist-preferred",
+      category: "stylist",
+      emoji: "✂️",
+      fact: `Prefers ${insights.preferredStylist.value}`,
+      confidence: insights.preferredStylist.confidence,
+      basis: insights.preferredStylist.basis,
+    });
+  }
+
+  // ── Preferred booking day ─────────────────────────────────────────────────
+  if (insights.preferredDay.confidence > 0 && insights.preferredDay.value !== "—") {
+    add({
+      id: "booking-day",
+      category: "booking",
+      emoji: "📅",
+      fact: `Normally books on ${insights.preferredDay.value}s`,
+      confidence: insights.preferredDay.confidence,
+      basis: insights.preferredDay.basis,
+    });
+  }
+
+  // ── Preferred time of day ─────────────────────────────────────────────────
+  if (insights.preferredTime.confidence > 0 && insights.preferredTime.value !== "—") {
+    const tLabel = insights.preferredTime.value === "Morning"
+      ? "prefers morning appointments"
+      : insights.preferredTime.value === "Afternoon"
+        ? "prefers afternoon appointments"
+        : "sometimes books evening slots";
+    add({
+      id: "booking-time",
+      category: "booking",
+      emoji: "🕐",
+      fact: `Typically ${tLabel}`,
+      confidence: insights.preferredTime.confidence,
+      basis: insights.preferredTime.basis,
+    });
+  }
+
+  // ── Preferred service ─────────────────────────────────────────────────────
+  if (insights.preferredService.confidence > 0 && insights.preferredService.value !== "—") {
+    add({
+      id: "service-preferred",
+      category: "service",
+      emoji: "💇",
+      fact: `Usually books ${insights.preferredService.value}`,
+      confidence: insights.preferredService.confidence,
+      basis: insights.preferredService.basis,
+    });
+  }
+
+  // ── Service variety ───────────────────────────────────────────────────────
+  if (completed.length >= 3) {
+    const unique = new Set(completed.map(a => a.service)).size;
+    if (unique === 1) {
+      add({
+        id: "service-consistent",
+        category: "service",
+        emoji: "🎯",
+        fact: "Always books the same service — no variation",
+        confidence: conf(completed.length, completed.length, 4),
+        basis: `Same service across all ${completed.length} visits`,
+      });
+    } else if (unique >= 3) {
+      add({
+        id: "service-variety",
+        category: "service",
+        emoji: "🎨",
+        fact: "Mixes services across visits — open to variety",
+        confidence: Math.min(55 + unique * 4, 78),
+        basis: `${unique} different services across ${completed.length} visits`,
+      });
+    }
+  }
+
+  // ── Booking frequency ─────────────────────────────────────────────────────
+  if (insights.avgBookingInterval.confidence > 0 && insights.avgBookingInterval.value !== "—") {
+    add({
+      id: "booking-frequency",
+      category: "booking",
+      emoji: "🔁",
+      fact: `Typically returns every ${insights.avgBookingInterval.value}`,
+      confidence: insights.avgBookingInterval.confidence,
+      basis: insights.avgBookingInterval.basis,
+    });
+  }
+
+  // ── Typical spend range ───────────────────────────────────────────────────
+  if (completed.length >= 2) {
+    const prices = completed.map(a => a.pricePence);
+    const min    = Math.min(...prices);
+    const max    = Math.max(...prices);
+    const avg    = Math.round(prices.reduce((s, p) => s + p, 0) / prices.length);
+    const c      = conf(completed.length, completed.length + 2, 5);
+    if (min === max) {
+      add({
+        id: "spend-consistent",
+        category: "spend",
+        emoji: "💷",
+        fact: `Always spends ${fmtGBP(avg)} per visit`,
+        confidence: c,
+        basis: `Consistent across ${completed.length} visits`,
+      });
+    } else {
+      add({
+        id: "spend-range",
+        category: "spend",
+        emoji: "💷",
+        fact: `Usually spends between ${fmtGBP(min)} and ${fmtGBP(max)}`,
+        confidence: Math.min(c, 84),
+        basis: `Average ${fmtGBP(avg)} · based on ${completed.length} visits`,
+      });
+    }
+  }
+
+  // ── Reliability ───────────────────────────────────────────────────────────
+  if (allPast.length >= 2) {
+    const noShowRate  = (noShows   / allPast.length) * 100;
+    const cancelRate  = (cancelled / allPast.length) * 100;
+
+    if (noShows === 0 && cancelled === 0) {
+      add({
+        id: "behaviour-reliable",
+        category: "behaviour",
+        emoji: "✅",
+        fact: "Highly reliable — never missed or cancelled",
+        confidence: conf(allPast.length, allPast.length, 4),
+        basis: `All ${allPast.length} appointments honoured`,
+      });
+    } else if (noShows > 0) {
+      add({
+        id: "behaviour-noshow",
+        category: "behaviour",
+        emoji: "⚠️",
+        fact: `No-show risk — ${Math.round(noShowRate)}% no-show rate`,
+        confidence: Math.min(60 + noShows * 8, 90),
+        basis: `${noShows} no-show${noShows > 1 ? "s" : ""} from ${allPast.length} appointments`,
+      });
+    } else if (cancelRate > 15) {
+      add({
+        id: "behaviour-cancels",
+        category: "behaviour",
+        emoji: "📋",
+        fact: `Cancels occasionally — ${Math.round(cancelRate)}% cancellation rate`,
+        confidence: Math.min(50 + cancelled * 7, 78),
+        basis: `${cancelled} cancellation${cancelled > 1 ? "s" : ""} from ${allPast.length} appointments`,
+      });
+    }
+  }
+
+  // ── Holiday booking pattern ───────────────────────────────────────────────
+  if (completed.length >= 3) {
+    const holidayAppts = completed.filter(a => {
+      const m = parseInt(a.date.split("-")[1], 10);
+      return m === 12 || m === 1;
+    });
+    if (holidayAppts.length >= 2) {
+      add({
+        id: "behaviour-holiday",
+        category: "behaviour",
+        emoji: "🎄",
+        fact: "Tends to book around the Christmas period",
+        confidence: conf(holidayAppts.length, completed.length, 3),
+        basis: `${holidayAppts.length} December/January visits on record`,
+      });
+    }
+  }
+
+  // ── Communication channel preference ─────────────────────────────────────
+  if (insights.preferredContact.confidence > 0 && insights.preferredContact.value !== "—") {
+    add({
+      id: "comms-channel",
+      category: "communication",
+      emoji: "💬",
+      fact: `Prefers ${insights.preferredContact.value} for reminders`,
+      confidence: insights.preferredContact.confidence,
+      basis: insights.preferredContact.basis,
+    });
+  }
+
+  // ── Message response rate ─────────────────────────────────────────────────
+  if (messages.length >= 2) {
+    const inbound  = messages.filter(m => m.direction === "inbound").length;
+    const outbound = messages.filter(m => m.direction === "outbound").length;
+    if (outbound > 0 && inbound > 0) {
+      const rate = Math.round((inbound / outbound) * 100);
+      if (rate >= 70) {
+        add({
+          id: "comms-responsive",
+          category: "communication",
+          emoji: "📱",
+          fact: "Replies promptly to messages",
+          confidence: Math.min(50 + rate / 4, 88),
+          basis: `${inbound} of ${outbound} outbound messages answered`,
+        });
+      } else if (outbound >= 3 && rate < 40) {
+        add({
+          id: "comms-low-response",
+          category: "communication",
+          emoji: "📵",
+          fact: "Low message engagement — may prefer phone calls",
+          confidence: Math.min(50 + (outbound - inbound) * 5, 76),
+          basis: `${inbound} of ${outbound} outbound messages answered`,
+        });
+      }
+    }
+  }
+
+  // Sort: highest confidence first, then alphabetically by id for stability
+  return entries.sort((a, b) => b.confidence - a.confidence || a.id.localeCompare(b.id));
 }
