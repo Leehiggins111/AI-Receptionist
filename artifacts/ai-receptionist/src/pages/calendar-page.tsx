@@ -183,7 +183,7 @@ export default function CalendarPage() {
       if (confirmedRota) {
         const rotaRows = confirmedRota.rows.filter(row => {
           const s = staff.find(s => s.id === row.staffId);
-          return s?.active && row.days[dayKey]?.enabled;
+          return s?.active && row.days[dayKey]?.dayType === "working";
         });
         if (rotaRows.length > 0) {
           return {
@@ -232,7 +232,7 @@ export default function CalendarPage() {
       return staff.filter(s => {
         if (!s.active) return false;
         const row = confirmedRota.rows.find(r => r.staffId === s.id);
-        return row?.days[dayKey]?.enabled ?? false;
+        return (row?.days[dayKey]?.dayType ?? "day_off") === "working";
       });
     }
     return staff.filter(s => s.active && s.workingDays.includes(dayKey));
