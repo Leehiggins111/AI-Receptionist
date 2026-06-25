@@ -19,6 +19,7 @@ import { useGetBusinessProfile } from "@workspace/api-client-react";
 import { useStaff } from "@/contexts/staff-context";
 import { useRota } from "@/contexts/rota-context";
 import { useTimeOff } from "@/contexts/time-off-context";
+import { useAvailability } from "@/hooks/use-availability";
 import { getWeekKey } from "@/data/rota";
 import type { WorkingDay } from "@/data/staff";
 
@@ -145,6 +146,7 @@ export default function CalendarPage() {
   const { staff } = useStaff();
   const { rotas } = useRota();
   const { isOnApprovedLeave } = useTimeOff();
+  const { check: checkSlot } = useAvailability();
   const { data: profile } = useGetBusinessProfile();
 
   const [view, setView] = useState<"day" | "week" | "month">("day");
@@ -251,15 +253,28 @@ export default function CalendarPage() {
     id !== undefined ? staff.find(s => s.id === id) : undefined;
 
   // Booking: flag if selected week has no confirmed rota
-  const needsManualConfirmation = useMemo(() => {
-    if (!apptForm.staffId || !apptForm.date) return false;
-    try {
-      const apptDate = new Date(apptForm.date);
-      const wk = getWeekKey(apptDate);
-      const rota = rotas.find(r => r.weekKey === wk);
-      return !rota || rota.status !== "confirmed";
-    } catch { return false; }
-  }, [apptForm.staffId, apptForm.date, rotas]);
+  // Compute appointment end time from startTime + duration (minutes)
+  const apptEndTime = useMemo(() => {
+    if (!apptForm.startTime || !apptForm.duration) return "";
+    const [h, m] = apptForm.startTime.split(":").map(Number);
+    const total = h * 60 + m + parseInt(apptForm.duration, 10);
+    return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+  }, [apptForm.startTime, apptForm.duration]);
+
+  // Full availability check via the engine (runs whenever form fields change)
+  const apptAvailability = useMemo(() => {
+    if (!apptForm.staffId || !apptForm.date || !apptForm.startTime || !apptEndTime) return null;
+    return checkSlot(
+      {
+        staffId: Number(apptForm.staffId),
+        date: apptForm.date,
+        startTime: apptForm.startTime,
+        endTime: apptEndTime,
+      },
+      appointments,
+      profile?.openingHours as Record<string, string | null | undefined> | undefined,
+    );
+  }, [apptForm.staffId, apptForm.date, apptForm.startTime, apptEndTime, checkSlot, appointments, profile]);
 
   const filteredAppts = useMemo(
     () => staffFilter === "all" ? appointments : appointments.filter(a => a.staffId === staffFilter),
@@ -609,12 +624,6 @@ export default function CalendarPage() {
       <Dialog open={apptOpen} onOpenChange={setApptOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>New Appointment</DialogTitle></DialogHeader>
-          {needsManualConfirmation && (
-            <div className="flex items-start gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 -mt-1 mx-0">
-              <span className="mt-0.5 shrink-0">⚠</span>
-              <span>No confirmed rota for this week — this appointment will need <strong>manual confirmation</strong>.</span>
-            </div>
-          )}
           <form onSubmit={handleSaveAppointment} className="space-y-4 pt-1">
             <div className="space-y-1.5">
               <Label>Staff Member</Label>
@@ -670,9 +679,63 @@ export default function CalendarPage() {
               <Input placeholder="Any notes..." value={apptForm.notes}
                 onChange={e => setApptForm(f => ({ ...f, notes: e.target.value }))} />
             </div>
+
+            {/* ── Availability result panel ──────────────────────────────── */}
+            {apptAvailability && (
+              <div className={`rounded-lg border px-3.5 py-3 text-sm flex items-start gap-2.5 ${
+                apptAvailability.available
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  : apptAvailability.requiresConfirmation
+                    ? "bg-amber-50 border-amber-200 text-amber-800"
+                    : "bg-red-50 border-red-200 text-red-700"
+              }`}>
+                <span className="text-base leading-none mt-0.5 shrink-0 font-semibold">
+                  {apptAvailability.available ? "✓" : apptAvailability.requiresConfirmation ? "⚠" : "✗"}
+                </span>
+                <div className="space-y-0.5 flex-1 min-w-0">
+                  {apptAvailability.available && (
+                    <p className="font-semibold">Slot available</p>
+                  )}
+                  {apptAvailability.requiresConfirmation && (
+                    <>
+                      <p className="font-semibold">Confirmation required</p>
+                      <p className="text-xs opacity-80 leading-relaxed">
+                        {apptAvailability.confirmationMessage}
+                      </p>
+                    </>
+                  )}
+                  {!apptAvailability.available && !apptAvailability.requiresConfirmation && (
+                    <>
+                      <p className="font-semibold">
+                        Unavailable
+                        {apptAvailability.priority && (
+                          <span className="font-normal opacity-70 ml-1">
+                            · Priority {apptAvailability.priority} — {apptAvailability.blockingLabel}
+                          </span>
+                        )}
+                      </p>
+                      {apptAvailability.blockingDetail && (
+                        <p className="text-xs opacity-80">{apptAvailability.blockingDetail}</p>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setApptOpen(false)}>Cancel</Button>
-              <Button type="submit">Save Appointment</Button>
+              {apptAvailability?.requiresConfirmation ? (
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className="border-amber-400 text-amber-700 hover:bg-amber-50 hover:border-amber-500"
+                >
+                  Send for Confirmation
+                </Button>
+              ) : (
+                <Button type="submit">Save Appointment</Button>
+              )}
             </DialogFooter>
           </form>
         </DialogContent>
