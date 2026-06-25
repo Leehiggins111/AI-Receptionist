@@ -11,6 +11,7 @@ import {
   UserCog,
   ClipboardList,
   Lightbulb,
+  Brain,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
     { name: "Calendar", href: "/calendar", icon: CalendarDays },
     { name: "Customers", href: "/customers", icon: Users },
     { name: "Opportunities", href: "/opportunities", icon: Lightbulb },
+    { name: "AI Brain", href: "/brain", icon: Brain },
     { name: "Messages", href: "/messages", icon: MessageSquare },
     { name: "Settings", href: "/settings", icon: Settings },
   ];
