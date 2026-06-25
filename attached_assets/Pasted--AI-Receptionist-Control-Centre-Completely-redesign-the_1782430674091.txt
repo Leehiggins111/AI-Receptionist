@@ -1,0 +1,357 @@
+# AI Receptionist Control Centre
+
+Completely redesign the existing **AI Brain** page.
+
+Rename it to **AI Receptionist**.
+
+This should become one of the flagship pages of the application.
+
+The owner should feel like they are managing and training a real employee, not configuring software.
+
+Maintain the premium design language already used throughout the application.
+
+---
+
+## HERO SECTION
+
+Display a personalised AI handover every time the owner logs in.
+
+Example:
+
+**Good Morning Sarah 👋**
+
+Your AI Receptionist has been working since you last logged in.
+
+### Overnight Summary
+
+💬 Customer conversations handled
+
+📅 Appointments booked
+
+🔄 Appointments rescheduled
+
+❌ Appointments cancelled
+
+⏰ Reminders sent
+
+💷 Revenue booked
+
+🟡 Conversations waiting for approval
+
+🔴 Urgent conversations requiring attention
+
+⏱ Estimated admin time saved
+
+If there are urgent actions, display them prominently.
+
+Example:
+
+Jessica wants to move tomorrow's appointment.
+
+Emma has requested a refund.
+
+Two deposits are still unpaid.
+
+The greeting should change depending on the time of day.
+
+Morning
+
+Afternoon
+
+Evening
+
+Holiday mode (future)
+
+This should feel like a receptionist giving the owner a daily briefing.
+
+---
+
+## AI PERFORMANCE
+
+Display beautiful KPI cards.
+
+Automation Rate
+
+Average Confidence
+
+Average Response Time
+
+Messages handled automatically
+
+Appointments booked
+
+Appointments rescheduled
+
+Conversations escalated
+
+Hours saved
+
+Revenue generated
+
+These statistics should make the owner feel the AI is actively working for the business.
+
+---
+
+## AI PERMISSIONS
+
+Allow the owner to control what the AI is allowed to do.
+
+Toggle switches.
+
+Answer FAQs
+
+Book appointments
+
+Move appointments
+
+Cancel appointments
+
+Send reminders
+
+Escalate conversations
+
+Collect deposits (coming soon)
+
+Offer discounts (future)
+
+Issue refunds (future)
+
+Each permission should include a short explanation.
+
+---
+
+## AI DECISION RULES
+
+Provide confidence thresholds.
+
+Above 90%
+
+Automatically reply.
+
+70–89%
+
+Prepare reply for approval.
+
+Below 70%
+
+Escalate to staff.
+
+Display a visual workflow explaining how messages move through these stages.
+
+---
+
+## TEACH YOUR AI
+
+Create one of the main features of the application.
+
+Provide a large text box where the owner can type new business knowledge naturally.
+
+Examples:
+
+"We never do colour corrections on Saturdays."
+
+"We close early on Christmas Eve."
+
+"Emma is allergic to bleach."
+
+"Sarah never works Mondays."
+
+"When customers book balayage always recommend a consultation first."
+
+Click:
+
+Teach AI
+
+The rule should then appear underneath as a saved Business Knowledge Card.
+
+Allow owners to:
+
+Edit
+
+Delete
+
+Enable
+
+Disable
+
+Search
+
+Categorise
+
+Knowledge should be grouped into sections such as:
+
+Business Rules
+
+Staff Rules
+
+Customer Rules
+
+Services
+
+Policies
+
+Special Instructions
+
+This section should feel like the owner is training a new employee.
+
+---
+
+## TEST YOUR AI
+
+This should become one of the standout features.
+
+Create an AI testing simulator.
+
+Provide a large message box.
+
+The owner types any customer message.
+
+Examples:
+
+"Can I book Sarah next Thursday?"
+
+"I need to cancel tomorrow."
+
+"How much is balayage?"
+
+"I want my usual appointment."
+
+Click:
+
+Test AI
+
+Display a realistic AI simulation.
+
+Show:
+
+Customer message
+
+AI reasoning
+
+Confidence score
+
+Knowledge used
+
+Calendar checks performed
+
+Suggested reply
+
+Booking actions
+
+Appointment suggestions
+
+Then clearly display what would happen.
+
+🟢 Auto Reply
+
+🟡 Needs Approval
+
+🔴 Escalate to Human
+
+This should feel like testing a real receptionist before letting them speak to customers.
+
+---
+
+## WHAT YOUR AI LEARNED
+
+Display recent learning.
+
+Examples:
+
+Jessica prefers Thursday afternoons.
+
+Emma prefers SMS reminders.
+
+Sarah is almost fully booked next Friday.
+
+Christmas appointments are filling quickly.
+
+Allow the AI to suggest improvements.
+
+Example:
+
+Would you like me to recommend Samantha when Sarah is fully booked?
+
+Would you like deposits for customers who repeatedly cancel?
+
+---
+
+## BUSINESS KNOWLEDGE
+
+Display everything the AI currently knows.
+
+Business Details
+
+Opening Hours
+
+Staff
+
+Services
+
+Prices
+
+Cancellation Policy
+
+Deposit Rules
+
+Customer Preferences
+
+Calendar
+
+Holidays
+
+Each section should show:
+
+Synced
+
+Last Updated
+
+Status
+
+---
+
+## AI ACTIVITY
+
+Display a timeline.
+
+Examples:
+
+Booked Jessica with Sarah.
+
+Learned new business rule.
+
+Escalated difficult conversation.
+
+Sent reminder.
+
+Updated customer preference.
+
+Cancelled appointment.
+
+This should make the AI feel alive.
+
+---
+
+## DESIGN GOAL
+
+The owner should leave this page feeling they have:
+
+Reviewed
+
+Managed
+
+Trained
+
+Tested
+
+Improved
+
+their AI Receptionist.
+
+It should never feel like a settings page.
+
+It should feel like managing the newest member of staff.
+
+This page should become one of the defining features of the platform.
+
+Do not remove any existing functionality.
