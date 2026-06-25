@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { format, parseISO } from "date-fns";
 import {
   Phone, Mail, Star, MessageSquare, Calendar,
   Pencil, Check, X, Sparkles, ShieldAlert, Heart,
-  ClipboardList, Send, ChevronRight, Bot,
+  ClipboardList, Send, ChevronRight, Bot, TrendingUp,
 } from "lucide-react";
 import {
   Sheet, SheetContent,
@@ -18,6 +18,7 @@ import {
   getAppointmentsForCustomer, DEMO_CUSTOMER_MESSAGES, AI_SUMMARY_BULLETS,
   BOOKING_PREFERENCES,
 } from "@/data/customers";
+import { computeCustomerInsights, LOYALTY_COLOURS, type LoyaltyTier } from "@/lib/customer-learning-engine";
 import { useStaff } from "@/contexts/staff-context";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -95,6 +96,16 @@ function OverviewTab({
   const cancelled = appts.filter(a => a.status === "cancelled").length;
   const cancelRate = allPast > 0 ? Math.round((cancelled / allPast) * 100) : 0;
 
+  // ── Learning engine ────────────────────────────────────────────────────────
+  const customerMessages = useMemo(
+    () => DEMO_CUSTOMER_MESSAGES.filter(m => m.customerId === customer.id),
+    [customer.id],
+  );
+  const insights = useMemo(
+    () => computeCustomerInsights(appts, customerMessages),
+    [appts, customerMessages],
+  );
+
   const statRows: { label: string; value: string; highlight?: boolean }[] = [
     { label: "Preferred Stylist",  value: preferredStaff?.name ?? "None" },
     { label: "Last Stylist",       value: lastStylist ?? "—" },
@@ -121,6 +132,70 @@ function OverviewTab({
           </div>
         ))}
       </div>
+
+      {/* Learning Insights */}
+      {(() => {
+        const fields: { label: string; key: keyof typeof insights }[] = [
+          { label: "Preferred Stylist",   key: "preferredStylist" },
+          { label: "Preferred Service",   key: "preferredService" },
+          { label: "Preferred Day",       key: "preferredDay" },
+          { label: "Preferred Time",      key: "preferredTime" },
+          { label: "Booking Interval",    key: "avgBookingInterval" },
+          { label: "Average Spend",       key: "avgSpend" },
+          { label: "Lifetime Spend",      key: "lifetimeSpend" },
+          { label: "Cancellation Rate",   key: "cancellationRate" },
+          { label: "No-Show Rate",        key: "noShowRate" },
+          { label: "Preferred Contact",   key: "preferredContact" },
+          { label: "Loyalty Level",       key: "loyaltyLevel" },
+        ];
+        return (
+          <div className="rounded-xl border border-border bg-card overflow-hidden divide-y divide-border">
+            {/* Header */}
+            <div className="flex items-center gap-2 px-4 py-3 bg-muted/30">
+              <TrendingUp className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Learning Insights
+              </p>
+              <span className="ml-auto text-[10px] font-medium text-muted-foreground bg-muted rounded-full px-2 py-0.5">
+                Auto-computed
+              </span>
+            </div>
+            {/* Rows */}
+            {fields.map(({ label, key }, i) => {
+              const field = insights[key];
+              const confCls =
+                field.confidence >= 80 ? "text-emerald-600 bg-emerald-50 border-emerald-200"
+                : field.confidence >= 55 ? "text-amber-600 bg-amber-50 border-amber-200"
+                : "text-slate-500 bg-slate-100 border-slate-200";
+              const isLoyalty = key === "loyaltyLevel";
+              const loyaltyCls = isLoyalty ? LOYALTY_COLOURS[field.value as LoyaltyTier] ?? "" : "";
+              return (
+                <div
+                  key={key}
+                  className={`flex items-start justify-between px-4 py-2.5 gap-3 ${i % 2 === 0 ? "bg-muted/10" : ""}`}
+                >
+                  <div className="shrink-0 pt-0.5">
+                    <p className="text-xs text-muted-foreground">{label}</p>
+                    {field.confidence > 0 && (
+                      <p className="text-[10px] text-muted-foreground/50 mt-0.5 leading-tight">{field.basis}</p>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className={`text-sm font-semibold ${isLoyalty ? "" : "text-foreground"} ${isLoyalty ? `inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] ${loyaltyCls}` : ""}`}>
+                      {field.value}
+                    </p>
+                    {field.confidence > 0 && (
+                      <p className={`text-[10px] font-semibold mt-0.5 inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 ${confCls}`}>
+                        {field.confidence}% confidence
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
 
       {/* AI Summary */}
       <div className="rounded-xl border border-blue-100 bg-blue-50 overflow-hidden">
