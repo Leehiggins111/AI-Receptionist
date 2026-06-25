@@ -14,12 +14,12 @@ import {
 } from "@workspace/api-client-react";
 
 const DEMO_SERVICES = [
-  { name: "Dry Cut", price: 25, durationMinutes: 30, description: null, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true },
-  { name: "Cut & Blow Dry", price: 40, durationMinutes: 60, description: null, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true },
-  { name: "Kids Cut", price: 15, durationMinutes: 30, description: null, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true },
-  { name: "Full Colour", price: 95, durationMinutes: 180, description: null, requiresConsultation: true, requiresDeposit: true, aiCanAutoBook: false },
-  { name: "Highlights", price: 90, durationMinutes: 150, description: null, requiresConsultation: true, requiresDeposit: true, aiCanAutoBook: false },
-  { name: "Balayage", price: 120, durationMinutes: 180, description: null, requiresConsultation: true, requiresDeposit: true, aiCanAutoBook: false },
+  { name: "Dry Cut", price: 25, durationMinutes: 30, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true },
+  { name: "Cut & Blow Dry", price: 40, durationMinutes: 60, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true },
+  { name: "Kids Cut", price: 15, durationMinutes: 30, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true },
+  { name: "Full Colour", price: 95, durationMinutes: 180, requiresConsultation: true, requiresDeposit: true, aiCanAutoBook: false },
+  { name: "Highlights", price: 90, durationMinutes: 150, requiresConsultation: true, requiresDeposit: true, aiCanAutoBook: false },
+  { name: "Balayage", price: 120, durationMinutes: 180, requiresConsultation: true, requiresDeposit: true, aiCanAutoBook: false },
 ];
 
 import { Button } from "@/components/ui/button";
