@@ -10,6 +10,7 @@ import {
   Briefcase,
   UserCog,
   ClipboardList,
+  Lightbulb,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
     { name: "Rota", href: "/rota", icon: ClipboardList },
     { name: "Calendar", href: "/calendar", icon: CalendarDays },
     { name: "Customers", href: "/customers", icon: Users },
+    { name: "Opportunities", href: "/opportunities", icon: Lightbulb },
     { name: "Messages", href: "/messages", icon: MessageSquare },
     { name: "Settings", href: "/settings", icon: Settings },
   ];

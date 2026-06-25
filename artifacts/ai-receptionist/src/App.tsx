@@ -13,6 +13,7 @@ import RotaPage from "@/pages/rota-page";
 import EmptyPage from "@/pages/empty-page";
 import CalendarPage from "@/pages/calendar-page";
 import CustomersPage from "@/pages/customers-page";
+import OpportunitiesPage from "@/pages/opportunities-page";
 import { SidebarLayout } from "@/components/layout/sidebar-layout";
 import { StaffProvider } from "@/contexts/staff-context";
 import { RotaProvider } from "@/contexts/rota-context";
@@ -31,6 +32,7 @@ function AuthenticatedApp() {
         <Route path="/rota" component={RotaPage} />
         <Route path="/calendar" component={CalendarPage} />
         <Route path="/customers" component={CustomersPage} />
+        <Route path="/opportunities" component={OpportunitiesPage} />
         <Route path="/messages" component={() => <EmptyPage title="Messages" />} />
         <Route path="/settings" component={() => <EmptyPage title="Settings" />} />
         <Route component={NotFound} />
