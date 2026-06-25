@@ -578,3 +578,133 @@ export function computeHealthScore(
 
   return { score, tier, reasons, factors };
 }
+
+// ─── AI Customer Tags ─────────────────────────────────────────────────────────
+
+export interface CustomerTag {
+  id: string;
+  label: string;
+  classes: string; // full Tailwind pill classes (bg + text + border)
+}
+
+const COLOUR_KEYWORDS = ["colour", "color", "balayage", "highlights", "highlight", "tint", "bleach", "ombre", "root"];
+
+/**
+ * Derives behavioural tags automatically from computed insights + raw appointments.
+ * Tags are deterministic — same inputs always produce the same set.
+ * Designed to be searchable: expose `tag.id` or `tag.label` for future filtering.
+ */
+export function generateCustomerTags(
+  insights: CustomerInsights,
+  appointments: CustomerAppointment[],
+  customer: { status: string },
+  today: Date = new Date(),
+): CustomerTag[] {
+  const tags: CustomerTag[] = [];
+  const push = (id: string, label: string, classes: string) =>
+    tags.push({ id, label, classes });
+
+  const completed  = appointments.filter(a => a.status === "completed");
+  const allPast    = appointments.filter(a => a.status !== "upcoming");
+  const cancelled  = appointments.filter(a => a.status === "cancelled").length;
+  const noShows    = appointments.filter(a => a.status === "no-show").length;
+  const cancelRate = allPast.length > 0 ? (cancelled / allPast.length) * 100 : 0;
+  const noShowRate = allPast.length > 0 ? (noShows  / allPast.length) * 100 : 0;
+
+  const totalPence   = completed.reduce((s, a) => s + a.pricePence, 0);
+  const avgPence     = completed.length > 0 ? totalPence / completed.length : 0;
+  const apptMins = (a: CustomerAppointment) => {
+    const [sh, sm] = a.startTime.split(":").map(Number);
+    const [eh, em] = a.endTime.split(":").map(Number);
+    return (eh * 60 + em) - (sh * 60 + sm);
+  };
+  const avgDuration  = completed.length > 0
+    ? completed.reduce((s, a) => s + apptMins(a), 0) / completed.length : 0;
+
+  const hasColour = completed.some(a =>
+    COLOUR_KEYWORDS.some(k => a.service.toLowerCase().includes(k)),
+  ) || COLOUR_KEYWORDS.some(k => insights.preferredService.value.toLowerCase().includes(k));
+
+  const lastCompleted = [...completed].sort((a, b) => b.date.localeCompare(a.date))[0];
+  const daysSinceLast = lastCompleted
+    ? differenceInDays(today, parseISO(lastCompleted.date))
+    : Infinity;
+
+  const intervalWeeks = parseFloat(insights.avgBookingInterval.value.replace("~", ""));
+
+  // ── Status / loyalty ─────────────────────────────────────────────────────
+  if (customer.status === "vip") {
+    push("vip", "VIP", "bg-amber-100 text-amber-800 border border-amber-300");
+  }
+  if (insights.loyaltyLevel.value === "New" && completed.length === 0) {
+    push("new-client", "New Client", "bg-slate-100 text-slate-700 border border-slate-300");
+  }
+  if (daysSinceLast > 168 && customer.status !== "new") {
+    push("lapsed", "Lapsed Client", "bg-zinc-100 text-zinc-700 border border-zinc-300");
+  }
+
+  // ── Visit pattern ─────────────────────────────────────────────────────────
+  if (
+    completed.length >= 4 &&
+    insights.avgBookingInterval.confidence > 0 &&
+    !isNaN(intervalWeeks) &&
+    intervalWeeks <= 8
+  ) {
+    push("regular", "Regular", "bg-green-100 text-green-800 border border-green-300");
+  }
+
+  // ── Spend ─────────────────────────────────────────────────────────────────
+  if (avgPence >= 7000 || totalPence >= 50000) {
+    push("high-value", "High Value", "bg-emerald-100 text-emerald-800 border border-emerald-300");
+  }
+
+  // ── Service type ──────────────────────────────────────────────────────────
+  if (hasColour) {
+    push("colour-client", "Colour Client", "bg-violet-100 text-violet-800 border border-violet-300");
+    push("patch-test", "Patch Test Required", "bg-yellow-100 text-yellow-800 border border-yellow-300");
+  }
+
+  // ── Preferred stylist ─────────────────────────────────────────────────────
+  if (insights.preferredStylist.confidence >= 65) {
+    push(
+      "stylist-client",
+      `${insights.preferredStylist.value}'s Client`,
+      "bg-blue-100 text-blue-800 border border-blue-300",
+    );
+  }
+
+  // ── Day preference ────────────────────────────────────────────────────────
+  if (insights.preferredDay.confidence >= 50) {
+    const d = insights.preferredDay.value;
+    if (d === "Saturday" || d === "Sunday") {
+      push("weekend", "Weekend Client", "bg-indigo-100 text-indigo-800 border border-indigo-300");
+    }
+  }
+
+  // ── Time of day preference ────────────────────────────────────────────────
+  if (insights.preferredTime.confidence >= 50) {
+    const t = insights.preferredTime.value;
+    if (t === "Morning") {
+      push("morning", "Morning Client", "bg-sky-100 text-sky-800 border border-sky-300");
+    } else if (t === "Afternoon") {
+      push("afternoon", "Afternoon Client", "bg-orange-100 text-orange-800 border border-orange-300");
+    } else if (t === "Evening") {
+      push("evening", "Evening Client", "bg-purple-100 text-purple-800 border border-purple-300");
+    }
+  }
+
+  // ── Appointment length ────────────────────────────────────────────────────
+  if (avgDuration >= 120 || (hasColour && avgDuration >= 90)) {
+    push("long-appt", "Long Appointment", "bg-teal-100 text-teal-800 border border-teal-300");
+  }
+
+  // ── Risk flags ────────────────────────────────────────────────────────────
+  if (cancelRate >= 20 && allPast.length >= 3) {
+    push("cancel-risk", "Cancellation Risk", "bg-red-100 text-red-800 border border-red-300");
+  }
+  if (noShowRate >= 15 && allPast.length >= 2) {
+    push("noshow-risk", "No-Show Risk", "bg-rose-100 text-rose-800 border border-rose-300");
+  }
+
+  return tags;
+}

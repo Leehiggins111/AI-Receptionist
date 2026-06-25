@@ -19,7 +19,7 @@ import {
   BOOKING_PREFERENCES,
 } from "@/data/customers";
 import {
-  computeCustomerInsights, generateAiSummary, computeHealthScore,
+  computeCustomerInsights, generateAiSummary, computeHealthScore, generateCustomerTags,
   LOYALTY_COLOURS, HEALTH_TIER_CONFIG,
   type LoyaltyTier,
 } from "@/lib/customer-learning-engine";
@@ -117,6 +117,11 @@ function OverviewTab({
       BOOKING_PREFERENCES[customer.id]?.depositRequired ?? false,
     ),
     [insights, appts, customer.id],
+  );
+
+  const customerTags = useMemo(
+    () => generateCustomerTags(insights, appts, customer),
+    [insights, appts, customer],
   );
 
   const statRows: { label: string; value: string; highlight?: boolean }[] = [
@@ -266,6 +271,29 @@ function OverviewTab({
           ))}
         </ul>
       </div>
+
+      {/* AI Tags */}
+      {customerTags.length > 0 && (
+        <div className="rounded-xl border border-border bg-card overflow-hidden">
+          <div className="flex items-center gap-2 px-4 py-3 bg-muted/30 border-b border-border">
+            <Sparkles className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">AI Tags</p>
+            <span className="ml-auto text-[10px] font-medium text-muted-foreground bg-muted rounded-full px-2 py-0.5">
+              {customerTags.length}
+            </span>
+          </div>
+          <div className="px-4 py-3 flex flex-wrap gap-1.5">
+            {customerTags.map(tag => (
+              <span
+                key={tag.id}
+                className={`inline-flex items-center text-[11px] font-medium px-2.5 py-1 rounded-full ${tag.classes}`}
+              >
+                {tag.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Booking Preferences */}
       {(() => {
