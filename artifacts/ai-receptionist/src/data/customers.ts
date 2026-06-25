@@ -198,6 +198,66 @@ export const DEMO_CUSTOMER_MESSAGES: CustomerMessage[] = [
   { id: "msg-5-1", customerId: 5, direction: "outbound", channel: "email", content: "Hi Ava, we haven't seen you in a while! We'd love to have you back — enjoy 15% off your next visit with code WELCOME15. Valid until 31 August. Book at thesalon.com 💛", sentAt: "2026-06-01T09:00:00Z", read: true },
 ];
 
+// ─── Booking preferences ──────────────────────────────────────────────────────
+
+export interface BookingPreferences {
+  preferredStylist: string;
+  preferredDays: string;
+  preferredTime: string;
+  preferredContact: "SMS" | "WhatsApp" | "Email" | "Phone";
+  reminderPreference: string;
+  patchTestStatus: string;
+  depositRequired: boolean;
+}
+
+export const BOOKING_PREFERENCES: Record<number, BookingPreferences> = {
+  1: {
+    preferredStylist:   "Sarah",
+    preferredDays:      "Thursdays",
+    preferredTime:      "Morning (9am – 12pm)",
+    preferredContact:   "SMS",
+    reminderPreference: "24 hours before",
+    patchTestStatus:    "Completed — June 2025",
+    depositRequired:    false,
+  },
+  2: {
+    preferredStylist:   "Samantha",
+    preferredDays:      "Wednesdays",
+    preferredTime:      "Afternoon (1pm – 5pm)",
+    preferredContact:   "WhatsApp",
+    reminderPreference: "48 hours before",
+    patchTestStatus:    "Completed — January 2026",
+    depositRequired:    false,
+  },
+  3: {
+    preferredStylist:   "No preference",
+    preferredDays:      "Any",
+    preferredTime:      "Any",
+    preferredContact:   "SMS",
+    reminderPreference: "24 hours before",
+    patchTestStatus:    "Required before colour services",
+    depositRequired:    false,
+  },
+  4: {
+    preferredStylist:   "Sarah",
+    preferredDays:      "Saturdays",
+    preferredTime:      "Morning (9am – 12pm)",
+    preferredContact:   "SMS",
+    reminderPreference: "24 hours before",
+    patchTestStatus:    "Completed — May 2026",
+    depositRequired:    false,
+  },
+  5: {
+    preferredStylist:   "Sarah",
+    preferredDays:      "Fridays",
+    preferredTime:      "Afternoon (1pm – 5pm)",
+    preferredContact:   "Email",
+    reminderPreference: "48 hours before",
+    patchTestStatus:    "Completed — March 2024",
+    depositRequired:    true,
+  },
+};
+
 // ─── AI Summary placeholder data ──────────────────────────────────────────────
 // Replace the record values with a real AI call when integrating.
 // Signature to target: (customer: Customer, appointments: CustomerAppointment[]) => Promise<string[]>

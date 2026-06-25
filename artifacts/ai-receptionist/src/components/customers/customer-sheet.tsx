@@ -16,6 +16,7 @@ import {
   type Customer, type CustomerAppointment, type CustomerMessage, type CustomerStatus,
   CUSTOMER_STATUS_CONFIG, customerAvatarColor, formatPrice,
   getAppointmentsForCustomer, DEMO_CUSTOMER_MESSAGES, AI_SUMMARY_BULLETS,
+  BOOKING_PREFERENCES,
 } from "@/data/customers";
 import { useStaff } from "@/contexts/staff-context";
 
@@ -137,6 +138,45 @@ function OverviewTab({
           ))}
         </ul>
       </div>
+
+      {/* Booking Preferences */}
+      {(() => {
+        const prefs = BOOKING_PREFERENCES[customer.id];
+        if (!prefs) return null;
+        const rows: { label: string; value: string | React.ReactNode }[] = [
+          { label: "Preferred Stylist",   value: prefs.preferredStylist },
+          { label: "Preferred Days",      value: prefs.preferredDays },
+          { label: "Preferred Time",      value: prefs.preferredTime },
+          { label: "Preferred Contact",   value: prefs.preferredContact },
+          { label: "Reminders",           value: prefs.reminderPreference },
+          { label: "Patch Test Status",   value: prefs.patchTestStatus },
+          {
+            label: "Deposit Required",
+            value: (
+              <span className={`inline-flex items-center rounded-full text-[11px] font-semibold px-2 py-0.5 ${
+                prefs.depositRequired
+                  ? "bg-amber-50 text-amber-700 border border-amber-200"
+                  : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+              }`}>
+                {prefs.depositRequired ? "Yes" : "No"}
+              </span>
+            ),
+          },
+        ];
+        return (
+          <div className="rounded-xl border border-border bg-card overflow-hidden divide-y divide-border">
+            <div className="px-4 py-3 bg-muted/30">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Booking Preferences</p>
+            </div>
+            {rows.map(({ label, value }, i) => (
+              <div key={label} className={`flex items-center justify-between px-4 py-2.5 ${i % 2 === 0 ? "bg-muted/10" : ""}`}>
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className="text-sm font-semibold text-foreground text-right">{value}</p>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {/* Contact & preferences */}
       <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
