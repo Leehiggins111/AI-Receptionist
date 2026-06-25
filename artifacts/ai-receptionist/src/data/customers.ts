@@ -286,6 +286,16 @@ export const DEMO_CUSTOMER_APPOINTMENTS: CustomerAppointment[] = [
       { status: "no-show",   timestamp: "2024-11-22T15:30:00Z", triggeredBy: "system", note: "Customer did not attend. No contact made. Deposit policy applied." },
     ],
   },
+  // Demo conflict — blocks Sarah's diary at 2:00pm on Friday 3 July so the AI Availability
+  // Checker can demonstrate the "slot unavailable → 3 alternatives" flow.
+  {
+    id: "ca-conflict-demo", customerId: 1, date: "2026-07-03", startTime: "14:00", endTime: "15:30",
+    service: "Balayage Consultation", staffId: 1, staffName: "Sarah", pricePence: 5500,
+    status: "confirmed",
+    statusHistory: [
+      { status: "confirmed", timestamp: "2026-06-20T10:00:00Z", triggeredBy: "salon", note: "Pre-booked consultation." },
+    ],
+  },
 ];
 
 export const DEMO_CUSTOMER_MESSAGES: CustomerMessage[] = [

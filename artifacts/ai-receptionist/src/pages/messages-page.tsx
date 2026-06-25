@@ -34,7 +34,7 @@ import {
   Banknote, CreditCard, Brain, BookOpen, TriangleAlert, Bolt,
   StickyNote, Bell, Loader2, CalendarClock, Cpu, CircleCheck,
 } from "lucide-react";
-import { buildBookingTimelineEvents } from "@/lib/booking-engine";
+import { buildBookingTimelineEvents, checkRealAvailability } from "@/lib/booking-engine";
 import { buildBookingConfirmedNotifications } from "@/data/notifications";
 import { useNotifications } from "@/contexts/notifications-context";
 import { Button }   from "@/components/ui/button";
@@ -636,6 +636,12 @@ function BookingSummaryCard({
   const [selTime24, setSelTime24] = useState(suggestion.primaryTime24);
   const [selTime,   setSelTime]   = useState(suggestion.primaryTime);
   const [showSchedule, setShowSchedule] = useState(false);
+  const [selDateISO,   setSelDateISO]   = useState(suggestion.dateISO ?? "");
+  const [selDateLabel, setSelDateLabel] = useState(suggestion.date);
+
+  const { staff }                = useStaff();
+  const { rotas }                = useRota();
+  const { records: timeOffRecs } = useTimeOff();
 
   const tl = useMemo(() => computeTimeline(suggestion.timeline, selTime24, suggestion.duration), [suggestion.timeline, selTime24, suggestion.duration]);
   const typeCfg  = BK_TYPE_LABELS[suggestion.type];
@@ -643,11 +649,28 @@ function BookingSummaryCard({
   const durLabel = suggestion.duration >= 60
     ? `${Math.floor(suggestion.duration / 60)}h${suggestion.duration % 60 > 0 ? ` ${suggestion.duration % 60}m` : ""}`
     : `${suggestion.duration} min`;
-  const isBlocked = !!suggestion.rotaUnconfirmed;
+  const realCheck = useMemo(() => {
+    const sid = suggestion.staffId;
+    if (!sid || !selDateISO) return null;
+    return checkRealAvailability({
+      staffId:              sid,
+      dateISO:              selDateISO,
+      startTime24:          selTime24,
+      durationMinutes:      suggestion.duration,
+      staffList:            staff,
+      rotas,
+      timeOffRecords:       timeOffRecs,
+      existingAppointments: DEMO_CUSTOMER_APPOINTMENTS,
+    });
+  }, [suggestion.staffId, selDateISO, selTime24, suggestion.duration, staff, rotas, timeOffRecs]);
 
-  function pick(t24: string) {
+  const isBlocked = !!suggestion.rotaUnconfirmed || (realCheck !== null && !realCheck.available);
+
+  function pick(t24: string, dateISO?: string, dateLabel?: string) {
     setSelTime24(t24);
     setSelTime(minutesToDisplay(time24ToMinutes(t24)));
+    if (dateISO)   setSelDateISO(dateISO);
+    if (dateLabel) setSelDateLabel(dateLabel);
   }
 
   // ── Confirmation progress view ─────────────────────────────────────────────
@@ -724,13 +747,21 @@ function BookingSummaryCard({
           <span className={`inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ${typeCfg.bg} ${typeCfg.text}`}>
             {typeCfg.label}
           </span>
-          {isBlocked ? (
+          {suggestion.rotaUnconfirmed ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
               <AlertTriangle className="w-3 h-3" /> Rota Unconfirmed
             </span>
-          ) : (
+          ) : realCheck !== null && !realCheck.available ? (
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-700">
+              <AlertTriangle className="w-3 h-3" /> Slot Unavailable
+            </span>
+          ) : realCheck !== null && realCheck.available ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-              <CheckCircle2 className="w-3 h-3" /> Ready to Confirm
+              <CheckCircle2 className="w-3 h-3" /> Available
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+              Checking…
             </span>
           )}
         </div>
@@ -771,7 +802,7 @@ function BookingSummaryCard({
               <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
                 <CalendarDays className="w-3.5 h-3.5 text-slate-400" />Date
               </span>
-              <span className="text-[12px] font-semibold text-slate-800">{suggestion.date}</span>
+              <span className="text-[12px] font-semibold text-slate-800">{selDateLabel}</span>
             </div>
             <div className="flex items-center justify-between gap-3">
               <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
@@ -795,31 +826,96 @@ function BookingSummaryCard({
               <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
                 <Info className="w-3.5 h-3.5 text-slate-400" />Status
               </span>
-              {isBlocked
-                ? <span className="text-[11px] font-bold text-amber-700">⚠ Rota Unconfirmed</span>
-                : <span className="text-[11px] font-bold text-emerald-700">✓ Ready to Confirm</span>}
+              {suggestion.rotaUnconfirmed ? (
+                <span className="text-[11px] font-bold text-amber-700">⚠ Rota Unconfirmed</span>
+              ) : realCheck === null ? (
+                <span className="text-[11px] font-bold text-slate-400">—</span>
+              ) : realCheck.available ? (
+                <span className="text-[11px] font-bold text-emerald-700">✓ Ready to Confirm</span>
+              ) : (
+                <span className="text-[11px] font-bold text-red-600">✗ Slot Unavailable</span>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Alternative slots */}
-        {suggestion.alternatives.length > 0 && (
-          <div className="px-5 py-3">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Alternative Times</p>
-            <div className="flex flex-wrap gap-1.5">
-              {suggestion.alternatives.map((alt) => (
-                <button
-                  key={alt.time24}
-                  onClick={() => { if (alt.sameDay) pick(alt.time24); }}
-                  className={[
-                    "px-3 py-1.5 text-[11px] font-semibold rounded-lg border transition-all",
-                    alt.time24 === selTime24
-                      ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                      : "bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-300",
-                  ].join(" ")}>
-                  {alt.label}
-                </button>
-              ))}
+
+        {/* AI Availability Check panel */}
+        {realCheck !== null && (
+          <div className={`border-t ${realCheck.available ? "border-emerald-100 bg-emerald-50/50" : "border-red-100 bg-red-50/40"}`}>
+            <div className="px-5 py-3.5">
+              {/* Panel header */}
+              <div className="flex items-center gap-2 mb-2.5">
+                <Cpu className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">AI Availability Check</p>
+              </div>
+
+              {/* Result line */}
+              <div className="flex items-start gap-2 mb-2.5">
+                {realCheck.available
+                  ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-px" />
+                  : <AlertTriangle className="w-4 h-4 text-red-500 shrink-0 mt-px" />}
+                <span className={`text-[13px] font-bold leading-snug ${realCheck.available ? "text-emerald-700" : "text-red-700"}`}>
+                  {realCheck.available ? "Slot confirmed as available" : realCheck.reason}
+                </span>
+              </div>
+
+              {/* Factor checklist */}
+              <div className="flex flex-wrap gap-x-4 gap-y-1 mb-3">
+                <span className={`text-[11px] font-medium ${realCheck.checkedFactors.isWorkingDay ? "text-emerald-600" : "text-red-500"}`}>
+                  {realCheck.checkedFactors.isWorkingDay ? "✓" : "✗"} Working day
+                </span>
+                <span className={`text-[11px] font-medium ${realCheck.checkedFactors.inWorkingHours ? "text-emerald-600" : realCheck.checkedFactors.isWorkingDay ? "text-red-500" : "text-slate-400"}`}>
+                  {realCheck.checkedFactors.inWorkingHours ? "✓" : "✗"} Within hours
+                </span>
+                <span className={`text-[11px] font-medium ${!realCheck.checkedFactors.hasLunchConflict ? "text-emerald-600" : "text-red-500"}`}>
+                  {!realCheck.checkedFactors.hasLunchConflict ? "✓" : "✗"} Lunch clear
+                </span>
+                <span className={`text-[11px] font-medium ${!realCheck.checkedFactors.hasAppointmentConflict ? "text-emerald-600" : "text-red-500"}`}>
+                  {!realCheck.checkedFactors.hasAppointmentConflict ? "✓" : "✗"} No conflicts
+                </span>
+              </div>
+
+              {/* Alternative booking cards */}
+              {!realCheck.available && realCheck.alternatives.length > 0 && (
+                <>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">
+                    {realCheck.alternatives.length} nearest available slot{realCheck.alternatives.length !== 1 ? "s" : ""}
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {realCheck.alternatives.map((alt, i) => {
+                      const isSel = alt.time24 === selTime24 && alt.dateISO === selDateISO;
+                      return (
+                        <button
+                          key={i}
+                          onClick={() => pick(alt.time24, alt.dateISO, alt.dateLabel)}
+                          className={[
+                            "rounded-xl border-2 p-2.5 text-left transition-all duration-150",
+                            isSel
+                              ? "border-indigo-600 bg-indigo-600 shadow-md"
+                              : "border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50 hover:shadow-sm",
+                          ].join(" ")}>
+                          <p className={`text-[16px] font-black leading-none tabular-nums ${isSel ? "text-white" : "text-indigo-700"}`}>
+                            {alt.display}
+                          </p>
+                          <p className={`text-[10px] mt-1 leading-snug ${isSel ? "text-indigo-200" : "text-slate-500"}`}>
+                            {alt.dateLabel}
+                          </p>
+                          <span className={[
+                            "inline-block mt-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none",
+                            alt.isSameDay
+                              ? (isSel ? "bg-white/20 text-white" : "bg-blue-100 text-blue-700")
+                              : (isSel ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"),
+                          ].join(" ")}>
+                            {alt.isSameDay ? "Same day" : "Next day"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-2.5">Click a slot to select it, then confirm the booking.</p>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -864,7 +960,7 @@ function BookingSummaryCard({
       )}
 
       {/* Rota block warning */}
-      {isBlocked && (
+      {suggestion.rotaUnconfirmed && (
         <div className="px-5 py-3.5 bg-amber-50 border-b border-amber-200">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -884,7 +980,11 @@ function BookingSummaryCard({
         <Button
           size="sm"
           disabled={isBlocked}
-          title={isBlocked ? "Publish the July rota before confirming this appointment" : undefined}
+          title={
+            suggestion.rotaUnconfirmed ? "Publish the July rota before confirming this appointment"
+            : isBlocked ? "Select an available slot to confirm"
+            : undefined
+          }
           className={[
             "h-9 text-[12px] gap-2 px-4 font-semibold transition-all",
             isBlocked
@@ -894,7 +994,9 @@ function BookingSummaryCard({
           onClick={() => { if (!isBlocked) onConfirm(); }}
         >
           <CalendarCheck className="w-3.5 h-3.5" />
-          {isBlocked ? "Rota unconfirmed" : "Confirm Booking"}
+          {suggestion.rotaUnconfirmed ? "Rota unconfirmed"
+            : isBlocked ? "Slot unavailable"
+            : "Confirm Booking"}
         </Button>
         <Button size="sm" variant="outline" className="h-9 text-[12px] gap-2 px-4 font-semibold"
           onClick={() => setShowSchedule(true)}>
