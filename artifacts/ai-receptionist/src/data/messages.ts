@@ -97,11 +97,11 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
         id: "m1-2",
         role: "ai_draft",
         timestamp: "2026-06-25T09:23:00Z",
-        confidence: 94,
+        confidence: 64,
         reasoning:
-          "Clear booking request from a returning VIP client — Sarah's availability on 2nd July is confirmed and the service, duration, and price all match Jessica's known preferences.",
+          "Booking intent and preferred stylist are clear, but July's rota has not yet been confirmed — the AI cannot verify Sarah's availability on 2nd July and must not commit to specific times.",
         content:
-          "Hi Jessica! Great to hear from you 😊 I can see Sarah is available next Thursday 2nd July. For the afternoon I have 2:00pm or 3:00pm free for a Cut & Blow Dry (60 mins · £40). Which would work best for you?\n\nNo deposit required for this service. We look forward to seeing you — your last visit was on 18th June. 💇‍♀️",
+          "Hi Jessica! Great to hear from you 😊 I'd love to get you booked in with Sarah for your usual Cut & Blow Dry (60 mins · £40).\n\nI just want to be upfront — our July rota is still being finalised, so I can't confirm specific times for 2nd July just yet. I'll flag this to the team now and we'll come back to you as soon as availability is confirmed — it shouldn't be long! 💇‍♀️",
         approved: false,
       },
     ],
@@ -127,11 +127,11 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
         id: "m2-2",
         role: "ai_draft",
         timestamp: "2026-06-25T07:57:00Z",
-        confidence: 86,
+        confidence: 61,
         reasoning:
-          "Reschedule request is clear, but colour consultations require careful slot allocation — verify Samantha's full week 15–18 July availability before confirming.",
+          "Reschedule intent is clearly understood, but the requested week of 15–18th July falls outside the confirmed rota period — Samantha's availability cannot be verified and offering specific dates would be misleading.",
         content:
-          "Hi Priya! Of course — not a problem at all. Your current booking is with Samantha on 8th July. Looking at the following week, Samantha is available Wednesday 15th through to Saturday 18th July.\n\nDo any of those days work for you? As a reminder, your appointment does include a colour consultation, so we'll want to keep a good slot. Happy to hold something while you check your diary! 🗓️",
+          "Hi Priya! Of course — not a problem at all, we'll find you a great alternative with Samantha.\n\nI should be transparent: our rota for the week of 14th–18th July hasn't been confirmed yet, so I can't offer specific days right now. I'll let the team know straight away and we'll be back in touch as soon as availability is confirmed — we'll make sure to keep a proper slot for your colour consultation too. 🗓️",
         approved: false,
       },
     ],
