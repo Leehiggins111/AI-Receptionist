@@ -362,3 +362,219 @@ export function generateAiSummary(
 
   return bullets;
 }
+
+// ─── Health Score ─────────────────────────────────────────────────────────────
+
+export type HealthTier = "excellent" | "good" | "average" | "at-risk";
+
+export interface HealthFactor {
+  label: string;
+  score: number;
+  maxScore: number;
+}
+
+export interface HealthScore {
+  score: number;
+  tier: HealthTier;
+  reasons: string[];
+  factors: HealthFactor[];
+}
+
+export const HEALTH_TIER_CONFIG: Record<HealthTier, {
+  label: string;
+  scoreColor: string;
+  cardBg: string;
+  cardBorder: string;
+  barColor: string;
+  textColor: string;
+  headBg: string;
+}> = {
+  excellent: {
+    label: "Excellent",
+    scoreColor: "text-emerald-700",
+    cardBg: "bg-emerald-50",
+    cardBorder: "border-emerald-200",
+    barColor: "bg-emerald-500",
+    textColor: "text-emerald-800",
+    headBg: "bg-emerald-100/60 border-b border-emerald-200",
+  },
+  good: {
+    label: "Good",
+    scoreColor: "text-blue-700",
+    cardBg: "bg-blue-50",
+    cardBorder: "border-blue-200",
+    barColor: "bg-blue-500",
+    textColor: "text-blue-800",
+    headBg: "bg-blue-100/60 border-b border-blue-200",
+  },
+  average: {
+    label: "Average",
+    scoreColor: "text-amber-700",
+    cardBg: "bg-amber-50",
+    cardBorder: "border-amber-200",
+    barColor: "bg-amber-500",
+    textColor: "text-amber-800",
+    headBg: "bg-amber-100/60 border-b border-amber-200",
+  },
+  "at-risk": {
+    label: "At Risk",
+    scoreColor: "text-red-700",
+    cardBg: "bg-red-50",
+    cardBorder: "border-red-200",
+    barColor: "bg-red-500",
+    textColor: "text-red-800",
+    headBg: "bg-red-100/60 border-b border-red-200",
+  },
+};
+
+/**
+ * Computes a 0–100 health score across 8 weighted factors.
+ * Pass `today` to pin the date (useful for tests); defaults to new Date().
+ */
+export function computeHealthScore(
+  insights: CustomerInsights,
+  appointments: CustomerAppointment[],
+  depositRequired: boolean,
+  today: Date = new Date(),
+): HealthScore {
+  const factors: HealthFactor[] = [];
+  const reasons: string[] = [];
+  let total = 0;
+
+  const completed = appointments.filter(a => a.status === "completed");
+  const allPast   = appointments.filter(a => a.status !== "upcoming");
+
+  // ── 1. Visit frequency · 20 pts ──────────────────────────────────────────
+  {
+    const raw   = insights.avgBookingInterval.value;
+    const weeks = parseFloat(raw.replace("~", ""));
+    let pts: number; let reason: string;
+    if (insights.avgBookingInterval.confidence === 0 || isNaN(weeks)) {
+      pts = 8;  reason = "Visit frequency not yet established.";
+    } else if (weeks <= 4)  { pts = 20; reason = "Very frequent visitor."; }
+    else if (weeks <= 6)    { pts = 17; reason = "Regular visitor."; }
+    else if (weeks <= 10)   { pts = 13; reason = `Visits roughly every ${Math.round(weeks)} weeks.`; }
+    else if (weeks <= 16)   { pts = 8;  reason = `Visits every ${Math.round(weeks)} weeks — less frequent.`; }
+    else                    { pts = 3;  reason = "Infrequent visitor — long gaps between appointments."; }
+    total += pts;
+    factors.push({ label: "Visit frequency", score: pts, maxScore: 20 });
+    reasons.push(reason);
+  }
+
+  // ── 2. Average spend · 15 pts ────────────────────────────────────────────
+  {
+    const avgPence = completed.length > 0
+      ? completed.reduce((s, a) => s + a.pricePence, 0) / completed.length : 0;
+    let pts: number; let reason: string;
+    if (completed.length === 0) { pts = 5; reason = "No spend data available yet."; }
+    else if (avgPence >= 10000) { pts = 15; reason = `Very high average spend of ${fmtGBP(Math.round(avgPence))} per visit.`; }
+    else if (avgPence >= 7000)  { pts = 13; reason = `High average spend of ${fmtGBP(Math.round(avgPence))} per visit.`; }
+    else if (avgPence >= 4500)  { pts = 10; reason = `Average spend of ${fmtGBP(Math.round(avgPence))} per visit.`; }
+    else if (avgPence >= 2500)  { pts = 7;  reason = `Average spend of ${fmtGBP(Math.round(avgPence))} per visit.`; }
+    else                        { pts = 3;  reason = `Lower average spend of ${fmtGBP(Math.round(avgPence))} per visit.`; }
+    total += pts;
+    factors.push({ label: "Average spend", score: pts, maxScore: 15 });
+    reasons.push(reason);
+  }
+
+  // ── 3. Lifetime value · 10 pts ───────────────────────────────────────────
+  {
+    const lv = completed.reduce((s, a) => s + a.pricePence, 0);
+    let pts: number; let reason: string;
+    if (lv >= 100000)     { pts = 10; reason = `Exceptional lifetime value of ${fmtGBP(lv)}.`; }
+    else if (lv >= 50000) { pts = 9;  reason = `Strong lifetime value of ${fmtGBP(lv)}.`; }
+    else if (lv >= 20000) { pts = 7;  reason = `Lifetime spend of ${fmtGBP(lv)}.`; }
+    else if (lv >= 5000)  { pts = 5;  reason = `Lifetime spend of ${fmtGBP(lv)}.`; }
+    else                  { pts = 2;  reason = "Building lifetime value — early stage."; }
+    total += pts;
+    factors.push({ label: "Lifetime value", score: pts, maxScore: 10 });
+    reasons.push(reason);
+  }
+
+  // ── 4. Cancellations · 15 pts ────────────────────────────────────────────
+  {
+    const cancelled  = appointments.filter(a => a.status === "cancelled").length;
+    const cancelRate = allPast.length > 0 ? (cancelled / allPast.length) * 100 : 0;
+    let pts: number; let reason: string;
+    if (allPast.length === 0)   { pts = 10; reason = "No appointment history yet."; }
+    else if (cancelled === 0)   { pts = 15; reason = "Never cancelled an appointment."; }
+    else if (cancelRate <= 10)  { pts = 12; reason = `Low cancellation rate of ${Math.round(cancelRate)}%.`; }
+    else if (cancelRate <= 20)  { pts = 8;  reason = `Cancellation rate of ${Math.round(cancelRate)}%.`; }
+    else if (cancelRate <= 30)  { pts = 4;  reason = `Cancellation rate of ${Math.round(cancelRate)}% — consider a deposit.`; }
+    else                        { pts = 1;  reason = `High cancellation rate of ${Math.round(cancelRate)}%.`; }
+    total += pts;
+    factors.push({ label: "Cancellations", score: pts, maxScore: 15 });
+    reasons.push(reason);
+  }
+
+  // ── 5. No-shows · 15 pts ─────────────────────────────────────────────────
+  {
+    const noShows   = appointments.filter(a => a.status === "no-show").length;
+    const noShowRate = allPast.length > 0 ? (noShows / allPast.length) * 100 : 0;
+    let pts: number; let reason: string;
+    if (allPast.length === 0) { pts = 10; reason = "No attendance history yet."; }
+    else if (noShows === 0)   { pts = 15; reason = "Never missed an appointment."; }
+    else if (noShowRate <= 5) { pts = 10; reason = `Very low no-show rate of ${Math.round(noShowRate)}%.`; }
+    else if (noShowRate <= 15){ pts = 6;  reason = `No-show rate of ${Math.round(noShowRate)}%.`; }
+    else                      { pts = 2;  reason = `High no-show rate of ${Math.round(noShowRate)}%.`; }
+    total += pts;
+    factors.push({ label: "No-shows", score: pts, maxScore: 15 });
+    reasons.push(reason);
+  }
+
+  // ── 6. Recency · 10 pts ──────────────────────────────────────────────────
+  {
+    const last = [...completed].sort((a, b) => b.date.localeCompare(a.date))[0];
+    let pts: number; let reason: string;
+    if (!last) { pts = 3; reason = "No completed visits recorded yet."; }
+    else {
+      const days  = differenceInDays(today, parseISO(last.date));
+      const weeks = Math.round(days / 7);
+      if (days <= 14)       { pts = 10; reason = `Very recent visit — ${days} day${days === 1 ? "" : "s"} ago.`; }
+      else if (days <= 42)  { pts = 8;  reason = `Recent visit ${weeks} weeks ago.`; }
+      else if (days <= 84)  { pts = 6;  reason = `Last visited ${weeks} weeks ago.`; }
+      else if (days <= 168) { pts = 4;  reason = `Last visited ${Math.round(days / 30)} months ago.`; }
+      else                  { pts = 1;  reason = `No visit in over ${Math.round(days / 30)} months — at risk of lapsing.`; }
+    }
+    total += pts;
+    factors.push({ label: "Recency", score: pts, maxScore: 10 });
+    reasons.push(reason);
+  }
+
+  // ── 7. Loyalty tier · 10 pts ─────────────────────────────────────────────
+  {
+    const tier = insights.loyaltyLevel.value as LoyaltyTier;
+    const map: Record<string, { pts: number; reason: string }> = {
+      Platinum: { pts: 10, reason: "Platinum loyalty tier — exceptional long-term client." },
+      Gold:     { pts: 8,  reason: "Gold loyalty tier — highly committed client." },
+      Silver:   { pts: 6,  reason: "Silver loyalty tier — strong, consistent loyalty." },
+      Bronze:   { pts: 4,  reason: "Bronze loyalty tier — building a regular pattern." },
+      New:      { pts: 2,  reason: "New customer — loyalty yet to be established." },
+    };
+    const { pts, reason } = map[tier] ?? { pts: 2, reason: "Loyalty not yet established." };
+    total += pts;
+    factors.push({ label: "Loyalty", score: pts, maxScore: 10 });
+    reasons.push(reason);
+  }
+
+  // ── 8. Trust & deposit · 5 pts ───────────────────────────────────────────
+  {
+    const noShowCount = appointments.filter(a => a.status === "no-show").length;
+    let pts: number; let reason: string;
+    if (!depositRequired)      { pts = 5; reason = "Trusted client — no deposit required."; }
+    else if (noShowCount === 0){ pts = 3; reason = "Deposit in place; has always honoured bookings."; }
+    else                       { pts = 1; reason = "Deposit in place with recorded no-shows."; }
+    total += pts;
+    factors.push({ label: "Trust & deposit", score: pts, maxScore: 5 });
+    reasons.push(reason);
+  }
+
+  const score = Math.min(100, Math.max(0, Math.round(total)));
+  const tier: HealthTier =
+    score >= 85 ? "excellent"
+    : score >= 70 ? "good"
+    : score >= 50 ? "average"
+    : "at-risk";
+
+  return { score, tier, reasons, factors };
+}

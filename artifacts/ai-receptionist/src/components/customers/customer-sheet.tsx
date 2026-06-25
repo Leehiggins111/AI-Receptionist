@@ -3,7 +3,7 @@ import { format, parseISO } from "date-fns";
 import {
   Phone, Mail, Star, MessageSquare, Calendar,
   Pencil, Check, X, Sparkles, ShieldAlert, Heart,
-  ClipboardList, Send, ChevronRight, Bot, TrendingUp,
+  ClipboardList, Send, ChevronRight, Bot, TrendingUp, Activity,
 } from "lucide-react";
 import {
   Sheet, SheetContent,
@@ -19,8 +19,9 @@ import {
   BOOKING_PREFERENCES,
 } from "@/data/customers";
 import {
-  computeCustomerInsights, generateAiSummary,
-  LOYALTY_COLOURS, type LoyaltyTier,
+  computeCustomerInsights, generateAiSummary, computeHealthScore,
+  LOYALTY_COLOURS, HEALTH_TIER_CONFIG,
+  type LoyaltyTier,
 } from "@/lib/customer-learning-engine";
 import { useStaff } from "@/contexts/staff-context";
 
@@ -109,6 +110,15 @@ function OverviewTab({
     [appts, customerMessages],
   );
 
+  const healthScore = useMemo(
+    () => computeHealthScore(
+      insights,
+      appts,
+      BOOKING_PREFERENCES[customer.id]?.depositRequired ?? false,
+    ),
+    [insights, appts, customer.id],
+  );
+
   const statRows: { label: string; value: string; highlight?: boolean }[] = [
     { label: "Preferred Stylist",  value: preferredStaff?.name ?? "None" },
     { label: "Last Stylist",       value: lastStylist ?? "—" },
@@ -122,6 +132,46 @@ function OverviewTab({
 
   return (
     <div className="space-y-5">
+
+      {/* Health Score */}
+      {(() => {
+        const cfg = HEALTH_TIER_CONFIG[healthScore.tier];
+        return (
+          <div className={`rounded-xl border overflow-hidden ${cfg.cardBg} ${cfg.cardBorder}`}>
+            <div className={`flex items-center gap-2 px-4 py-3 ${cfg.headBg}`}>
+              <Activity className={`h-3.5 w-3.5 ${cfg.scoreColor} shrink-0`} />
+              <p className={`text-xs font-semibold uppercase tracking-wider ${cfg.scoreColor}`}>Health Score</p>
+            </div>
+            <div className="px-4 pt-4 pb-4">
+              {/* Score number + tier label */}
+              <div className="flex items-baseline gap-3 mb-3">
+                <span className={`text-5xl font-bold tabular-nums leading-none ${cfg.scoreColor}`}>
+                  {healthScore.score}
+                </span>
+                <span className={`text-sm font-semibold ${cfg.scoreColor}`}>
+                  {cfg.label} Customer
+                </span>
+              </div>
+              {/* Progress bar */}
+              <div className="w-full h-2 bg-white/70 rounded-full overflow-hidden mb-4">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${cfg.barColor}`}
+                  style={{ width: `${healthScore.score}%` }}
+                />
+              </div>
+              {/* Reason bullets */}
+              <ul className="space-y-1.5">
+                {healthScore.reasons.map((reason, i) => (
+                  <li key={i} className={`flex items-start gap-2 text-xs leading-relaxed ${cfg.textColor}`}>
+                    <span className={`mt-1.5 w-1.5 h-1.5 rounded-full ${cfg.barColor} shrink-0`} />
+                    {reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Customer Snapshot */}
       <div className="rounded-xl border border-border bg-card overflow-hidden divide-y divide-border">
