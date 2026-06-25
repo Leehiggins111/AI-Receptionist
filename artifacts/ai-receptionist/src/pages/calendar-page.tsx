@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/select";
 import { useGetBusinessProfile } from "@workspace/api-client-react";
 import { useStaff } from "@/contexts/staff-context";
+import { useRota } from "@/contexts/rota-context";
+import { getWeekKey } from "@/data/rota";
 import type { WorkingDay } from "@/data/staff";
 
 // ─── Constants ─────────────────────────────────────────────────────────────
@@ -140,6 +142,7 @@ const defaultBlockForm = () => ({
 // ─── Component ─────────────────────────────────────────────────────────────
 export default function CalendarPage() {
   const { staff } = useStaff();
+  const { rotas } = useRota();
   const { data: profile } = useGetBusinessProfile();
 
   const [view, setView] = useState<"day" | "week" | "month">("day");
@@ -174,21 +177,37 @@ export default function CalendarPage() {
     const oh = profile?.openingHours as Record<string, string | null | undefined> | undefined;
     if (view === "day") {
       const dayKey = DAY_KEYS[currentDate.getDay()];
-      const dayStaff = staff.filter(s => s.active && s.workingDays.includes(dayKey));
-      if (dayStaff.length > 0) {
-        return {
-          open: Math.min(...dayStaff.map(s => timeStringToMins(s.workingHoursStart))),
-          close: Math.max(...dayStaff.map(s => timeStringToMins(s.workingHoursEnd))),
-        };
+      const wk = getWeekKey(currentDate);
+      const confirmedRota = rotas.find(r => r.weekKey === wk && r.status === "confirmed");
+
+      if (confirmedRota) {
+        const rotaRows = confirmedRota.rows.filter(row => {
+          const s = staff.find(s => s.id === row.staffId);
+          return s?.active && row.days[dayKey]?.enabled;
+        });
+        if (rotaRows.length > 0) {
+          return {
+            open:  Math.min(...rotaRows.map(r => timeStringToMins(r.days[dayKey].start))),
+            close: Math.max(...rotaRows.map(r => timeStringToMins(r.days[dayKey].end))),
+          };
+        }
+      } else {
+        const dayStaff = staff.filter(s => s.active && s.workingDays.includes(dayKey));
+        if (dayStaff.length > 0) {
+          return {
+            open:  Math.min(...dayStaff.map(s => timeStringToMins(s.workingHoursStart))),
+            close: Math.max(...dayStaff.map(s => timeStringToMins(s.workingHoursEnd))),
+          };
+        }
       }
       return dayHours(oh, currentDate);
     }
     const ranges = weekDays.map(d => dayHours(oh, d));
     return {
-      open: Math.min(...ranges.map(r => r.open)),
+      open:  Math.min(...ranges.map(r => r.open)),
       close: Math.max(...ranges.map(r => r.close)),
     };
-  }, [view, currentDate, staff, weekDays, profile]);
+  }, [view, currentDate, staff, weekDays, profile, rotas]);
 
   const timeSlots = useMemo(() => {
     const slots: number[] = [];
@@ -206,13 +225,34 @@ export default function CalendarPage() {
 
   const workingStaff = useMemo(() => {
     const dayKey = DAY_KEYS[currentDate.getDay()];
+    const wk = getWeekKey(currentDate);
+    const confirmedRota = rotas.find(r => r.weekKey === wk && r.status === "confirmed");
+
+    if (confirmedRota) {
+      return staff.filter(s => {
+        if (!s.active) return false;
+        const row = confirmedRota.rows.find(r => r.staffId === s.id);
+        return row?.days[dayKey]?.enabled ?? false;
+      });
+    }
     return staff.filter(s => s.active && s.workingDays.includes(dayKey));
-  }, [staff, currentDate]);
+  }, [staff, currentDate, rotas]);
 
   const activeStaff = staff.filter(s => s.active);
 
   const getStaffById = (id?: number) =>
     id !== undefined ? staff.find(s => s.id === id) : undefined;
+
+  // Booking: flag if selected week has no confirmed rota
+  const needsManualConfirmation = useMemo(() => {
+    if (!apptForm.staffId || !apptForm.date) return false;
+    try {
+      const apptDate = new Date(apptForm.date);
+      const wk = getWeekKey(apptDate);
+      const rota = rotas.find(r => r.weekKey === wk);
+      return !rota || rota.status !== "confirmed";
+    } catch { return false; }
+  }, [apptForm.staffId, apptForm.date, rotas]);
 
   const filteredAppts = useMemo(
     () => staffFilter === "all" ? appointments : appointments.filter(a => a.staffId === staffFilter),
@@ -562,6 +602,12 @@ export default function CalendarPage() {
       <Dialog open={apptOpen} onOpenChange={setApptOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>New Appointment</DialogTitle></DialogHeader>
+          {needsManualConfirmation && (
+            <div className="flex items-start gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 -mt-1 mx-0">
+              <span className="mt-0.5 shrink-0">⚠</span>
+              <span>No confirmed rota for this week — this appointment will need <strong>manual confirmation</strong>.</span>
+            </div>
+          )}
           <form onSubmit={handleSaveAppointment} className="space-y-4 pt-1">
             <div className="space-y-1.5">
               <Label>Staff Member</Label>

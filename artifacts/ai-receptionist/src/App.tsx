@@ -9,10 +9,12 @@ import Dashboard from "@/pages/dashboard";
 import BusinessProfile from "@/pages/business-profile";
 import ServicesPage from "@/pages/services";
 import StaffPage from "@/pages/staff-page";
+import RotaPage from "@/pages/rota-page";
 import EmptyPage from "@/pages/empty-page";
 import CalendarPage from "@/pages/calendar-page";
 import { SidebarLayout } from "@/components/layout/sidebar-layout";
 import { StaffProvider } from "@/contexts/staff-context";
+import { RotaProvider } from "@/contexts/rota-context";
 
 const queryClient = new QueryClient();
 
@@ -24,6 +26,7 @@ function AuthenticatedApp() {
         <Route path="/business-profile" component={BusinessProfile} />
         <Route path="/services" component={ServicesPage} />
         <Route path="/staff" component={StaffPage} />
+        <Route path="/rota" component={RotaPage} />
         <Route path="/calendar" component={CalendarPage} />
         <Route path="/customers" component={() => <EmptyPage title="Customers" />} />
         <Route path="/messages" component={() => <EmptyPage title="Messages" />} />
@@ -48,12 +51,14 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <StaffProvider>
+      <RotaProvider>
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <Router />
           </WouterRouter>
           <Toaster />
         </TooltipProvider>
+      </RotaProvider>
       </StaffProvider>
     </QueryClientProvider>
   );
