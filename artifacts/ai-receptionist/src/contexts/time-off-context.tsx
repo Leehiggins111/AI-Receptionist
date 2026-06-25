@@ -9,6 +9,7 @@ import {
   type ApprovalStatus,
   DEMO_TIME_OFF,
   recordCoversDate,
+  isActiveRecord,
   timeOffTypeToRotaDayType,
   HOLIDAY_ALLOWANCE,
   countDays,
@@ -25,13 +26,36 @@ const DOW_TO_WORKING_DAY: WorkingDay[] = [
 interface TimeOffContextValue {
   records: TimeOffRecord[];
   getRecordsForStaff: (staffId: number) => TimeOffRecord[];
+  /**
+   * Returns the active time-off record covering dateStr for staffId, or null.
+   * "Active" means confirmed (admin-created) or approved (legacy/staff portal).
+   */
   isOnApprovedLeave: (staffId: number, dateStr: string) => TimeOffRecord | null;
+  /**
+   * Upsert a record. Triggers rota update automatically when the record
+   * becomes active (confirmed / approved). Pass prevApprovalStatus so the
+   * context knows whether the status actually changed.
+   *
+   * Admin-created records should always arrive with approvalStatus "confirmed".
+   */
   saveRecord: (record: TimeOffRecord, prevApprovalStatus?: ApprovalStatus) => void;
   deleteRecord: (id: string) => void;
-  approveRecord: (id: string) => void;
-  rejectRecord:  (id: string) => void;
+  /**
+   * Mark a confirmed record as cancelled.
+   * NOTE: Does not automatically revert rota changes. Rota may need manual
+   * adjustment after cancellation. TODO: add rota-revert logic in a future update.
+   */
+  cancelRecord: (id: string) => void;
+  /**
+   * Duplicate a record, producing a new confirmed admin record.
+   */
   duplicateRecord: (id: string) => void;
   getHolidayStats: (staffId: number) => { used: number; remaining: number; allowance: number };
+  // ── Future staff portal methods (not wired to current admin UI) ────────────
+  /** Reserved for staff portal: approve a pending staff request. */
+  approveRecord: (id: string) => void;
+  /** Reserved for staff portal: reject a pending staff request. */
+  rejectRecord: (id: string) => void;
 }
 
 const TimeOffContext = createContext<TimeOffContextValue | null>(null);
@@ -82,8 +106,11 @@ export function TimeOffProvider({ children }: { children: React.ReactNode }) {
   // ── CRUD ─────────────────────────────────────────────────────────────────
 
   /**
-   * Upsert a record. Pass the previous approvalStatus so the context can
-   * trigger a rota update when the status newly becomes "approved".
+   * Upsert a record. Triggers a rota update whenever the record transitions
+   * to an active status (confirmed or approved) from a non-active one.
+   *
+   * Admin flow: always pass approvalStatus: "confirmed". The rota update
+   * runs immediately on save, blocking availability without any extra steps.
    */
   const saveRecord = (record: TimeOffRecord, prevApprovalStatus?: ApprovalStatus) => {
     setRecords(prev => {
@@ -92,7 +119,12 @@ export function TimeOffProvider({ children }: { children: React.ReactNode }) {
         ? prev.map(r => r.id === record.id ? record : r)
         : [...prev, record];
     });
-    if (record.approvalStatus === "approved" && prevApprovalStatus !== "approved") {
+
+    const wasActive = prevApprovalStatus
+      ? prevApprovalStatus === "confirmed" || prevApprovalStatus === "approved"
+      : false;
+
+    if (isActiveRecord(record) && !wasActive) {
       updateRotaForApproval(record);
     }
   };
@@ -100,9 +132,40 @@ export function TimeOffProvider({ children }: { children: React.ReactNode }) {
   const deleteRecord = (id: string) =>
     setRecords(prev => prev.filter(r => r.id !== id));
 
+  /**
+   * Cancel a confirmed record.
+   * The record is kept for audit purposes but no longer blocks availability.
+   * NOTE: Rota changes made when the record was confirmed are not automatically
+   * reverted — adjust the rota manually if needed.
+   */
+  const cancelRecord = (id: string) =>
+    setRecords(prev => prev.map(r =>
+      r.id === id ? { ...r, approvalStatus: "cancelled" as ApprovalStatus } : r,
+    ));
+
+  const duplicateRecord = (id: string) => {
+    const src = records.find(r => r.id === id);
+    if (!src) return;
+    const dupe: TimeOffRecord = {
+      ...src,
+      id: `to-${Date.now()}`,
+      // Duplicated admin records are confirmed immediately
+      approvalStatus: "confirmed",
+      createdAt: new Date().toISOString(),
+    };
+    setRecords(prev => [...prev, dupe]);
+    if (isActiveRecord(dupe)) {
+      updateRotaForApproval(dupe);
+    }
+  };
+
+  // ── Future staff portal methods ──────────────────────────────────────────
+  // Not wired to the admin UI. Reserved for a future staff portal where
+  // staff members submit requests that admin must review.
+
   const approveRecord = (id: string) => {
     const record = records.find(r => r.id === id);
-    if (!record || record.approvalStatus === "approved") return;
+    if (!record || isActiveRecord(record)) return;
     const approved: TimeOffRecord = { ...record, approvalStatus: "approved" };
     setRecords(prev => prev.map(r => r.id === id ? approved : r));
     updateRotaForApproval(approved);
@@ -113,18 +176,6 @@ export function TimeOffProvider({ children }: { children: React.ReactNode }) {
       r.id === id ? { ...r, approvalStatus: "rejected" as ApprovalStatus } : r,
     ));
 
-  const duplicateRecord = (id: string) => {
-    const src = records.find(r => r.id === id);
-    if (!src) return;
-    const dupe: TimeOffRecord = {
-      ...src,
-      id: `to-${Date.now()}`,
-      approvalStatus: "pending",
-      createdAt: new Date().toISOString(),
-    };
-    setRecords(prev => [...prev, dupe]);
-  };
-
   // ── Queries ───────────────────────────────────────────────────────────────
 
   const getRecordsForStaff = (staffId: number): TimeOffRecord[] =>
@@ -132,10 +183,15 @@ export function TimeOffProvider({ children }: { children: React.ReactNode }) {
       .filter(r => r.staffId === staffId)
       .sort((a, b) => b.startDate.localeCompare(a.startDate));
 
+  /**
+   * Returns the active time-off record covering dateStr, or null.
+   * Checks both "confirmed" (admin) and "approved" (legacy/staff portal).
+   * Cancelled records are ignored.
+   */
   const isOnApprovedLeave = (staffId: number, dateStr: string): TimeOffRecord | null =>
     records.find(r =>
       r.staffId === staffId &&
-      r.approvalStatus === "approved" &&
+      isActiveRecord(r) &&
       recordCoversDate(r, dateStr),
     ) ?? null;
 
@@ -145,7 +201,7 @@ export function TimeOffProvider({ children }: { children: React.ReactNode }) {
       .filter(r =>
         r.staffId === staffId &&
         r.type === "holiday" &&
-        r.approvalStatus === "approved" &&
+        isActiveRecord(r) &&
         r.startDate.startsWith(year),
       )
       .reduce((sum, r) => sum + countDays(r.startDate, r.endDate), 0);
@@ -159,10 +215,11 @@ export function TimeOffProvider({ children }: { children: React.ReactNode }) {
       isOnApprovedLeave,
       saveRecord,
       deleteRecord,
-      approveRecord,
-      rejectRecord,
+      cancelRecord,
       duplicateRecord,
       getHolidayStats,
+      approveRecord,
+      rejectRecord,
     }}>
       {children}
     </TimeOffContext.Provider>

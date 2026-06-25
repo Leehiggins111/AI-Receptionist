@@ -1,24 +1,50 @@
+// ─── Status types ─────────────────────────────────────────────────────────────
+
+/**
+ * Admin-created time off uses only "confirmed" and "cancelled".
+ * The additional statuses ("pending", "approved", "rejected") are reserved for
+ * the future staff portal, where staff members submit requests that an admin
+ * must review. They are not exposed in the current admin UI.
+ *
+ * Future staff portal workflow:
+ *   pending → approved | rejected
+ *
+ * Admin workflow (current):
+ *   (new) → confirmed | cancelled
+ */
+export type ApprovalStatus =
+  | "confirmed"  // Admin-created (immediate effect on rota & calendar)
+  | "cancelled"  // Admin-cancelled (no longer blocks availability)
+  // Staff portal statuses — not used in current admin UI:
+  | "pending"    // Staff request awaiting admin review
+  | "approved"   // Staff request approved by admin
+  | "rejected";  // Staff request declined by admin
+
+/** Statuses shown in the current admin UI. */
+export const ADMIN_STATUSES: Extract<ApprovalStatus, "confirmed" | "cancelled">[] = [
+  "confirmed",
+  "cancelled",
+];
+
 export type TimeOffType =
   | "holiday" | "sick_leave" | "training"
   | "childcare" | "personal" | "other";
-
-export type ApprovalStatus = "pending" | "approved" | "rejected";
 
 export interface TimeOffRecord {
   id: string;
   staffId: number;
   type: TimeOffType;
-  startDate: string;         // "YYYY-MM-DD"
-  endDate: string;           // "YYYY-MM-DD"
-  startTime?: string;        // "HH:MM" — partial day only
-  endTime?: string;          // "HH:MM"
+  startDate: string;          // "YYYY-MM-DD"
+  endDate: string;            // "YYYY-MM-DD"
+  startTime?: string;         // "HH:MM" — partial day only
+  endTime?: string;           // "HH:MM"
   allDay: boolean;
   recurring: boolean;
   recurringPattern?: "weekly" | "monthly" | "yearly";
   reason?: string;
   notes?: string;
   approvalStatus: ApprovalStatus;
-  createdAt: string;         // ISO 8601
+  createdAt: string;          // ISO 8601
 }
 
 // ─── Visual config ────────────────────────────────────────────────────────────
@@ -34,10 +60,20 @@ export const TIME_OFF_COLORS: Record<TimeOffType, {
   other:      { label: "Other",      color: "#9CA3AF", bg: "#F9FAFB", text: "#374151", border: "#D1D5DB" },
 };
 
+/**
+ * Display config for every possible ApprovalStatus value.
+ *
+ * Only "confirmed" and "cancelled" are shown in the current admin UI.
+ * The remaining entries support the future staff portal.
+ */
 export const APPROVAL_CONFIG: Record<ApprovalStatus, { label: string; cls: string }> = {
-  pending:  { label: "Pending",  cls: "bg-amber-50 text-amber-700 border border-amber-200" },
-  approved: { label: "Approved", cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
-  rejected: { label: "Rejected", cls: "bg-red-50 text-red-600 border border-red-200" },
+  // ── Admin statuses (current UI) ──────────────────────────────────────────
+  confirmed: { label: "Confirmed", cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
+  cancelled: { label: "Cancelled", cls: "bg-slate-100 text-slate-500 border border-slate-200 line-through" },
+  // ── Staff portal statuses (future) ───────────────────────────────────────
+  pending:   { label: "Pending",   cls: "bg-amber-50 text-amber-700 border border-amber-200" },
+  approved:  { label: "Approved",  cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
+  rejected:  { label: "Rejected",  cls: "bg-red-50 text-red-600 border border-red-200" },
 };
 
 export const HOLIDAY_ALLOWANCE = 28; // UK statutory default
@@ -61,6 +97,15 @@ export function recordCoversDate(record: TimeOffRecord, dateStr: string): boolea
 }
 
 /**
+ * Returns true when a record is "active" — i.e. it currently blocks
+ * availability. Covers both the admin "confirmed" status and the legacy
+ * staff-portal "approved" status so that older records remain compatible.
+ */
+export function isActiveRecord(record: TimeOffRecord): boolean {
+  return record.approvalStatus === "confirmed" || record.approvalStatus === "approved";
+}
+
+/**
  * Map a TimeOffType to the corresponding rota DayType string.
  * Returns "day_off" for types that have no direct rota equivalent.
  */
@@ -72,6 +117,7 @@ export function timeOffTypeToRotaDayType(type: TimeOffType): string {
 }
 
 // ─── Demo data ────────────────────────────────────────────────────────────────
+// All demo records are admin-created, so they use "confirmed" status.
 
 export const DEMO_TIME_OFF: TimeOffRecord[] = [
   {
@@ -83,7 +129,7 @@ export const DEMO_TIME_OFF: TimeOffRecord[] = [
     allDay: true,
     recurring: false,
     reason: "Summer holiday",
-    approvalStatus: "approved",
+    approvalStatus: "confirmed",
     createdAt: "2026-05-01T10:00:00Z",
   },
   {
@@ -94,7 +140,7 @@ export const DEMO_TIME_OFF: TimeOffRecord[] = [
     endDate: "2026-05-08",
     allDay: true,
     recurring: false,
-    approvalStatus: "approved",
+    approvalStatus: "confirmed",
     createdAt: "2026-05-08T09:00:00Z",
   },
   {
@@ -106,7 +152,7 @@ export const DEMO_TIME_OFF: TimeOffRecord[] = [
     allDay: true,
     recurring: false,
     reason: "Late summer break",
-    approvalStatus: "pending",
+    approvalStatus: "confirmed",
     createdAt: "2026-06-01T14:00:00Z",
   },
   {
@@ -118,7 +164,7 @@ export const DEMO_TIME_OFF: TimeOffRecord[] = [
     allDay: true,
     recurring: false,
     reason: "Family holiday",
-    approvalStatus: "pending",
+    approvalStatus: "confirmed",
     createdAt: "2026-05-15T14:00:00Z",
   },
   {
@@ -129,7 +175,7 @@ export const DEMO_TIME_OFF: TimeOffRecord[] = [
     endDate: "2026-05-20",
     allDay: true,
     recurring: false,
-    approvalStatus: "approved",
+    approvalStatus: "confirmed",
     createdAt: "2026-05-19T16:00:00Z",
   },
   {
@@ -141,7 +187,7 @@ export const DEMO_TIME_OFF: TimeOffRecord[] = [
     allDay: true,
     recurring: false,
     reason: "Advanced cutting techniques",
-    approvalStatus: "approved",
+    approvalStatus: "confirmed",
     createdAt: "2026-06-01T10:00:00Z",
   },
   {
@@ -153,7 +199,7 @@ export const DEMO_TIME_OFF: TimeOffRecord[] = [
     allDay: true,
     recurring: false,
     reason: "Annual leave",
-    approvalStatus: "pending",
+    approvalStatus: "confirmed",
     createdAt: "2026-06-10T11:00:00Z",
   },
 ];

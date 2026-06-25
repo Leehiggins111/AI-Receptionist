@@ -19,7 +19,7 @@
 import type { WorkingDay } from "@/data/staff";
 import type { RotaWeek } from "@/data/rota";
 import type { TimeOffRecord } from "@/data/time-off";
-import { recordCoversDate, TIME_OFF_COLORS } from "@/data/time-off";
+import { recordCoversDate, isActiveRecord, TIME_OFF_COLORS } from "@/data/time-off";
 import { getWeekKey, DAY_TYPE_CONFIG } from "@/data/rota";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -143,9 +143,11 @@ export function checkAvailability(
   const dayKey = DOW_TO_DAY[new Date(date).getDay()];
 
   // ── Priority 1: Time Off ───────────────────────────────────────────────
+  // Matches "confirmed" (admin-created) and "approved" (legacy/staff portal).
+  // Cancelled records are ignored.
   const timeOff = timeOffRecords.find(r =>
     r.staffId === staffId &&
-    r.approvalStatus === "approved" &&
+    isActiveRecord(r) &&
     recordCoversDate(r, date),
   );
   if (timeOff) {

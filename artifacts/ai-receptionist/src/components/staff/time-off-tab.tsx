@@ -1,8 +1,25 @@
+/**
+ * TimeOffTab — Admin-managed availability for a staff member.
+ *
+ * Admin workflow:
+ *   All time off added here is automatically Confirmed and immediately blocks
+ *   the staff member's availability in the Rota and Calendar.
+ *
+ * Status model (admin UI):
+ *   Confirmed — active, blocks availability
+ *   Cancelled — inactive, kept for audit trail
+ *
+ * Future staff portal (not wired to this UI):
+ *   Staff members will submit requests (Pending → Approved | Rejected) via
+ *   a separate portal. The context methods approveRecord / rejectRecord are
+ *   already implemented and ready to be connected.
+ */
+
 import { useState, useMemo } from "react";
 import { format, parseISO } from "date-fns";
 import {
-  Plus, Check, X, Pencil, Copy, Trash2, Calendar,
-  Palmtree, TrendingUp, Clock, AlertTriangle,
+  Plus, X, Pencil, Copy, Trash2, Calendar,
+  Palmtree, Clock, BanIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,18 +34,18 @@ import {
 } from "@/components/ui/select";
 import { useTimeOff } from "@/contexts/time-off-context";
 import {
-  type TimeOffRecord, type TimeOffType, type ApprovalStatus,
+  type TimeOffRecord, type TimeOffType,
   TIME_OFF_COLORS, APPROVAL_CONFIG, ALL_TIME_OFF_TYPES,
-  countDays, HOLIDAY_ALLOWANCE,
+  countDays, HOLIDAY_ALLOWANCE, isActiveRecord,
 } from "@/data/time-off";
 import type { StaffMember } from "@/data/staff";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const TODAY = format(new Date(), "yyyy-MM-dd");
-const ALL_STATUSES: ApprovalStatus[] = ["pending", "approved", "rejected"];
 
-// ─── Form types ───────────────────────────────────────────────────────────────
+// ─── Form type ────────────────────────────────────────────────────────────────
+// No approvalStatus field — admin records are always auto-confirmed on save.
 
 interface TimeOffForm {
   type: TimeOffType;
@@ -40,7 +57,6 @@ interface TimeOffForm {
   recurring: boolean;
   recurringPattern: "weekly" | "monthly" | "yearly";
   reason: string;
-  approvalStatus: ApprovalStatus;
   notes: string;
 }
 
@@ -54,7 +70,6 @@ const defaultForm = (): TimeOffForm => ({
   recurring: false,
   recurringPattern: "weekly",
   reason: "",
-  approvalStatus: "pending",
   notes: "",
 });
 
@@ -69,7 +84,6 @@ function formFromRecord(r: TimeOffRecord): TimeOffForm {
     recurring: r.recurring,
     recurringPattern: r.recurringPattern ?? "weekly",
     reason: r.reason ?? "",
-    approvalStatus: r.approvalStatus,
     notes: r.notes ?? "",
   };
 }
@@ -77,11 +91,7 @@ function formFromRecord(r: TimeOffRecord): TimeOffForm {
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 function StatCard({
-  icon,
-  value,
-  label,
-  sub,
-  color,
+  icon, value, label, sub, color,
 }: {
   icon: React.ReactNode;
   value: React.ReactNode;
@@ -116,11 +126,11 @@ function TypeBadge({ type }: { type: TimeOffType }) {
   );
 }
 
-function ApprovalBadge({ status }: { status: ApprovalStatus }) {
-  const c = APPROVAL_CONFIG[status];
+function StatusBadge({ record }: { record: TimeOffRecord }) {
+  const cfg = APPROVAL_CONFIG[record.approvalStatus];
   return (
-    <span className={`inline-flex items-center rounded-full text-[11px] font-semibold px-2.5 py-0.5 ${c.cls}`}>
-      {c.label}
+    <span className={`inline-flex items-center rounded-full text-[11px] font-semibold px-2.5 py-0.5 ${cfg.cls}`}>
+      {cfg.label}
     </span>
   );
 }
@@ -139,32 +149,32 @@ function RecordCard({
   record,
   onEdit,
   onDuplicate,
+  onCancel,
   onDelete,
-  onApprove,
-  onReject,
 }: {
   record: TimeOffRecord;
   onEdit: () => void;
   onDuplicate: () => void;
+  onCancel: () => void;
   onDelete: () => void;
-  onApprove: () => void;
-  onReject: () => void;
 }) {
   const c = TIME_OFF_COLORS[record.type];
   const days = countDays(record.startDate, record.endDate);
-  const isPending = record.approvalStatus === "pending";
+  const isConfirmed = record.approvalStatus === "confirmed" || record.approvalStatus === "approved";
+  const isCancelled = record.approvalStatus === "cancelled";
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   return (
     <div
-      className="rounded-xl border border-border bg-card overflow-hidden transition-shadow hover:shadow-sm"
-      style={{ borderLeft: `3px solid ${c.color}` }}
+      className={`rounded-xl border border-border bg-card overflow-hidden transition-shadow hover:shadow-sm ${isCancelled ? "opacity-55" : ""}`}
+      style={{ borderLeft: `3px solid ${isCancelled ? "#9CA3AF" : c.color}` }}
     >
       <div className="px-4 py-3 space-y-2.5">
-        {/* Badges + date */}
+        {/* Badges */}
         <div className="flex items-start gap-2 flex-wrap">
           <TypeBadge type={record.type} />
-          <ApprovalBadge status={record.approvalStatus} />
+          <StatusBadge record={record} />
           {record.recurring && (
             <span className="inline-flex items-center rounded-full text-[11px] font-medium px-2 py-0.5 bg-muted text-muted-foreground border border-border">
               ↻ {record.recurringPattern}
@@ -196,44 +206,77 @@ function RecordCard({
           </p>
         )}
 
-        {/* Actions row */}
+        {/* Actions */}
         <div className="flex items-center gap-1 pt-1 border-t border-border/50 flex-wrap">
-          {isPending && (
-            <>
+          {/* Cancel confirmation */}
+          {isConfirmed && !isCancelled && (
+            confirmCancel ? (
+              <div className="flex items-center gap-1">
+                <Button
+                  size="sm" variant="ghost"
+                  className="h-7 text-xs text-amber-700 hover:bg-amber-50"
+                  onClick={() => { onCancel(); setConfirmCancel(false); }}
+                >
+                  <BanIcon className="h-3 w-3 mr-1" />Cancel time off?
+                </Button>
+                <Button
+                  size="sm" variant="ghost"
+                  className="h-7 text-xs text-muted-foreground"
+                  onClick={() => setConfirmCancel(false)}
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+              </div>
+            ) : (
               <Button
-                size="sm" variant="outline"
-                className="h-7 text-xs gap-1 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
-                onClick={onApprove}
+                size="sm" variant="ghost"
+                className="h-7 text-xs gap-1 text-muted-foreground hover:text-amber-700"
+                onClick={() => setConfirmCancel(true)}
               >
-                <Check className="h-3 w-3" />Approve
+                <BanIcon className="h-3 w-3" />Cancel
               </Button>
-              <Button
-                size="sm" variant="outline"
-                className="h-7 text-xs gap-1 text-red-600 border-red-200 hover:bg-red-50"
-                onClick={onReject}
-              >
-                <X className="h-3 w-3" />Reject
-              </Button>
-            </>
+            )
           )}
+
           <span className="flex-1" />
-          <Button size="sm" variant="ghost" className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground" onClick={onEdit}>
+
+          <Button
+            size="sm" variant="ghost"
+            className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground"
+            onClick={onEdit}
+          >
             <Pencil className="h-3 w-3" />Edit
           </Button>
-          <Button size="sm" variant="ghost" className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground" onClick={onDuplicate}>
+          <Button
+            size="sm" variant="ghost"
+            className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground"
+            onClick={onDuplicate}
+          >
             <Copy className="h-3 w-3" />Copy
           </Button>
           {confirmDelete ? (
             <div className="flex items-center gap-1">
-              <Button size="sm" variant="ghost" className="h-7 text-xs text-red-600 hover:bg-red-50" onClick={() => { onDelete(); setConfirmDelete(false); }}>
+              <Button
+                size="sm" variant="ghost"
+                className="h-7 text-xs text-red-600 hover:bg-red-50"
+                onClick={() => { onDelete(); setConfirmDelete(false); }}
+              >
                 Delete?
               </Button>
-              <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" onClick={() => setConfirmDelete(false)}>
+              <Button
+                size="sm" variant="ghost"
+                className="h-7 text-xs text-muted-foreground"
+                onClick={() => setConfirmDelete(false)}
+              >
                 <X className="h-3 w-3" />
               </Button>
             </div>
           ) : (
-            <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-red-600" onClick={() => setConfirmDelete(true)}>
+            <Button
+              size="sm" variant="ghost"
+              className="h-7 w-7 p-0 text-muted-foreground hover:text-red-600"
+              onClick={() => setConfirmDelete(true)}
+            >
               <Trash2 className="h-3.5 w-3.5" />
             </Button>
           )}
@@ -250,21 +293,18 @@ function TimeOffDialog({
   onClose,
   editingRecord,
   onSave,
-  staffId,
   holidayStats,
 }: {
   open: boolean;
   onClose: () => void;
   editingRecord: TimeOffRecord | null;
   onSave: (form: TimeOffForm) => void;
-  staffId: number;
   holidayStats: { used: number; remaining: number; allowance: number };
 }) {
   const [form, setForm] = useState<TimeOffForm>(
     editingRecord ? formFromRecord(editingRecord) : defaultForm(),
   );
 
-  // Reset form when dialog opens
   const handleOpen = () => {
     setForm(editingRecord ? formFromRecord(editingRecord) : defaultForm());
   };
@@ -283,10 +323,22 @@ function TimeOffDialog({
     <Dialog open={open} onOpenChange={o => { if (!o) onClose(); else handleOpen(); }}>
       <DialogContent className="sm:max-w-[420px] max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{editingRecord ? "Edit Time Off" : "New Time Off Request"}</DialogTitle>
+          <DialogTitle>{editingRecord ? "Edit Time Off" : "Add Time Off"}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-1">
+
+          {/* Admin note */}
+          {!editingRecord && (
+            <div className="flex items-start gap-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2.5">
+              <span className="mt-0.5 shrink-0">✓</span>
+              <span>
+                Time off added here is <strong>automatically confirmed</strong> and immediately
+                blocks availability in the Rota and Calendar.
+              </span>
+            </div>
+          )}
+
           {/* Type */}
           <div className="space-y-1.5">
             <Label className="text-xs uppercase tracking-wider text-muted-foreground">Type</Label>
@@ -383,7 +435,10 @@ function TimeOffDialog({
           {form.recurring && (
             <div className="space-y-1.5">
               <Label className="text-xs">Repeats</Label>
-              <Select value={form.recurringPattern} onValueChange={v => patch({ recurringPattern: v as "weekly" | "monthly" | "yearly" })}>
+              <Select
+                value={form.recurringPattern}
+                onValueChange={v => patch({ recurringPattern: v as "weekly" | "monthly" | "yearly" })}
+              >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="weekly">Every week</SelectItem>
@@ -404,24 +459,6 @@ function TimeOffDialog({
             />
           </div>
 
-          {/* Approval status */}
-          <div className="space-y-1.5">
-            <Label className="text-xs">Approval Status</Label>
-            <Select value={form.approvalStatus} onValueChange={v => patch({ approvalStatus: v as ApprovalStatus })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {ALL_STATUSES.map(s => (
-                  <SelectItem key={s} value={s}>{APPROVAL_CONFIG[s].label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {form.approvalStatus === "approved" && (
-              <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-2 py-1.5">
-                ✓ Approving will update the Rota and block booking availability in the Calendar.
-              </p>
-            )}
-          </div>
-
           {/* Notes */}
           <div className="space-y-1.5">
             <Label className="text-xs">Notes <span className="text-muted-foreground">(optional)</span></Label>
@@ -432,12 +469,19 @@ function TimeOffDialog({
               onChange={e => patch({ notes: e.target.value })}
             />
           </div>
+
+          {/*
+            NOTE: Approval status is intentionally omitted from this form.
+            Admin-created records are always auto-confirmed on save.
+            Future: staff portal requests will show status controls here
+            (Pending → Approved | Rejected workflow).
+          */}
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={() => onSave(form)}>
-            {editingRecord ? "Save Changes" : "Create Request"}
+            {editingRecord ? "Save Changes" : "Add Time Off"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -450,7 +494,7 @@ function TimeOffDialog({
 export function TimeOffTab({ member }: { member: StaffMember }) {
   const {
     getRecordsForStaff, saveRecord, deleteRecord,
-    approveRecord, rejectRecord, duplicateRecord, getHolidayStats,
+    cancelRecord, duplicateRecord, getHolidayStats,
   } = useTimeOff();
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -460,11 +504,12 @@ export function TimeOffTab({ member }: { member: StaffMember }) {
   const stats   = getHolidayStats(member.id);
 
   const today = TODAY;
-  const upcoming = records.filter(r => r.approvalStatus === "approved" && r.startDate >= today);
-  const recent   = records.filter(r => r.approvalStatus === "approved" && r.endDate < today);
-  const pending  = records.filter(r => r.approvalStatus === "pending");
+  const confirmed = records.filter(r => isActiveRecord(r));
+  const upcoming  = confirmed.filter(r => r.startDate >= today);
+  const past      = confirmed.filter(r => r.endDate < today);
+  const cancelled = records.filter(r => r.approvalStatus === "cancelled");
 
-  // Group by "Month YYYY" for timeline
+  // Group all records by "Month YYYY" for timeline display
   const grouped = useMemo((): [string, TimeOffRecord[]][] => {
     const map = new Map<string, TimeOffRecord[]>();
     for (const r of records) {
@@ -502,7 +547,9 @@ export function TimeOffTab({ member }: { member: StaffMember }) {
       recurringPattern: form.recurring ? form.recurringPattern : undefined,
       reason: form.reason.trim() || undefined,
       notes:  form.notes.trim()  || undefined,
-      approvalStatus: form.approvalStatus,
+      // Admin-created records are always confirmed immediately.
+      // Future: staff portal requests will use pending/approved/rejected.
+      approvalStatus: editingRecord?.approvalStatus ?? "confirmed",
       createdAt: editingRecord?.createdAt ?? new Date().toISOString(),
     };
     saveRecord(record, prevStatus);
@@ -516,15 +563,20 @@ export function TimeOffTab({ member }: { member: StaffMember }) {
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between shrink-0">
-        <h3 className="text-sm font-semibold">Holiday & Time Off</h3>
+        <div>
+          <h3 className="text-sm font-semibold">Time Off &amp; Availability</h3>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            Admin-managed · all records confirmed immediately
+          </p>
+        </div>
         <Button size="sm" onClick={openAdd}>
-          <Plus className="h-3.5 w-3.5 mr-1.5" />New Request
+          <Plus className="h-3.5 w-3.5 mr-1.5" />Add Time Off
         </Button>
       </div>
 
       {/* ── Stats ───────────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 gap-2 shrink-0">
-        {/* Holiday used — progress */}
+        {/* Holiday allowance bar */}
         <div className="col-span-2 rounded-xl border border-border bg-card px-4 py-3">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
@@ -554,71 +606,58 @@ export function TimeOffTab({ member }: { member: StaffMember }) {
         <StatCard
           icon={<Calendar className="h-3.5 w-3.5" />}
           value={upcoming.length}
-          label="Upcoming leave"
-          sub={upcoming.length > 0 ? `Next: ${format(parseISO(upcoming[0].startDate), "d MMM")}` : "None scheduled"}
+          label="Upcoming"
+          sub={upcoming.length > 0
+            ? `Next: ${format(parseISO(upcoming[upcoming.length - 1].startDate), "d MMM")}`
+            : "None scheduled"}
           color={upcoming.length > 0 ? "#3B82F6" : undefined}
         />
         <StatCard
           icon={<Clock className="h-3.5 w-3.5" />}
-          value={pending.length}
-          label="Awaiting approval"
-          sub={pending.length > 0 ? "Needs review" : "All resolved"}
-          color={pending.length > 0 ? "#F97316" : undefined}
+          value={past.length}
+          label="Past this year"
+          sub={cancelled.length > 0 ? `${cancelled.length} cancelled` : "All active"}
+          color={past.length > 0 ? "#6B7280" : undefined}
         />
       </div>
-
-      {/* ── Pending alert ────────────────────────────────────────────────────── */}
-      {pending.length > 0 && (
-        <div className="flex items-start gap-2.5 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2.5 shrink-0">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>
-            {pending.length} request{pending.length !== 1 ? "s" : ""} pending approval.
-            Approve to update Rota and Calendar automatically.
-          </span>
-        </div>
-      )}
 
       {/* ── Timeline ─────────────────────────────────────────────────────────── */}
       <div className="flex-1 overflow-y-auto space-y-5 pb-4 min-h-0">
         {records.length === 0 && (
           <div className="flex flex-col items-center justify-center h-36 border-2 border-dashed rounded-xl text-muted-foreground gap-3">
             <Calendar className="h-8 w-8 text-muted-foreground/30" />
-            <p className="text-sm">No time-off records yet</p>
-            <Button variant="outline" size="sm" onClick={openAdd}>
-              <Plus className="h-3.5 w-3.5 mr-1.5" />Add First Request
+            <p className="text-sm">No time off recorded yet</p>
+            <Button size="sm" variant="outline" onClick={openAdd}>
+              <Plus className="h-3.5 w-3.5 mr-1.5" />Add Time Off
             </Button>
           </div>
         )}
 
-        {grouped.map(([monthYear, monthRecords]) => (
-          <div key={monthYear}>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2.5">
-              {monthYear}
+        {grouped.map(([month, monthRecords]) => (
+          <div key={month} className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-0.5">
+              {month}
             </p>
-            <div className="space-y-2">
-              {monthRecords.map(r => (
-                <RecordCard
-                  key={r.id}
-                  record={r}
-                  onEdit={() => openEdit(r)}
-                  onDuplicate={() => duplicateRecord(r.id)}
-                  onDelete={() => deleteRecord(r.id)}
-                  onApprove={() => approveRecord(r.id)}
-                  onReject={() => rejectRecord(r.id)}
-                />
-              ))}
-            </div>
+            {monthRecords.map(r => (
+              <RecordCard
+                key={r.id}
+                record={r}
+                onEdit={() => openEdit(r)}
+                onDuplicate={() => duplicateRecord(r.id)}
+                onCancel={() => cancelRecord(r.id)}
+                onDelete={() => deleteRecord(r.id)}
+              />
+            ))}
           </div>
         ))}
       </div>
 
-      {/* ── Add / Edit Dialog ─────────────────────────────────────────────────── */}
+      {/* ── Dialog ───────────────────────────────────────────────────────────── */}
       <TimeOffDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
         editingRecord={editingRecord}
         onSave={handleSave}
-        staffId={member.id}
         holidayStats={stats}
       />
     </div>
