@@ -7,6 +7,7 @@ import NotFound from "@/pages/not-found";
 import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
 import BusinessProfile from "@/pages/business-profile";
+import ServicesPage from "@/pages/services";
 import EmptyPage from "@/pages/empty-page";
 import { SidebarLayout } from "@/components/layout/sidebar-layout";
 
@@ -18,7 +19,7 @@ function AuthenticatedApp() {
       <Switch>
         <Route path="/dashboard" component={Dashboard} />
         <Route path="/business-profile" component={BusinessProfile} />
-        <Route path="/services" component={() => <EmptyPage title="Services" />} />
+        <Route path="/services" component={ServicesPage} />
         <Route path="/calendar" component={() => <EmptyPage title="Calendar" />} />
         <Route path="/customers" component={() => <EmptyPage title="Customers" />} />
         <Route path="/messages" component={() => <EmptyPage title="Messages" />} />

@@ -10,3 +10,5 @@ export * from './businessProfile';
 export * from './businessProfileInput';
 export * from './healthStatus';
 export * from './openingHours';
+export * from './service';
+export * from './serviceInput';

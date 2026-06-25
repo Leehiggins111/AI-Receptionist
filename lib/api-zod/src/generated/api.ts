@@ -90,3 +90,95 @@ export const UpsertBusinessProfileResponse = zod.object({
 })
 
 
+/**
+ * @summary List all services
+ */
+export const ListServicesResponseItem = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "price": zod.number(),
+  "durationMinutes": zod.number(),
+  "description": zod.string().nullish(),
+  "requiresConsultation": zod.boolean(),
+  "requiresDeposit": zod.boolean(),
+  "aiCanAutoBook": zod.boolean()
+})
+export const ListServicesResponse = zod.array(ListServicesResponseItem)
+
+
+/**
+ * @summary Create a new service
+ */
+
+export const createServiceBodyPriceMin = 0;
+
+
+
+
+export const CreateServiceBody = zod.object({
+  "name": zod.string().min(1),
+  "price": zod.number().min(createServiceBodyPriceMin),
+  "durationMinutes": zod.number().min(1),
+  "description": zod.string().optional(),
+  "requiresConsultation": zod.boolean(),
+  "requiresDeposit": zod.boolean(),
+  "aiCanAutoBook": zod.boolean()
+})
+
+export const CreateServiceResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "price": zod.number(),
+  "durationMinutes": zod.number(),
+  "description": zod.string().nullish(),
+  "requiresConsultation": zod.boolean(),
+  "requiresDeposit": zod.boolean(),
+  "aiCanAutoBook": zod.boolean()
+})
+
+
+/**
+ * @summary Update a service
+ */
+export const UpdateServiceParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+
+export const updateServiceBodyPriceMin = 0;
+
+
+
+
+export const UpdateServiceBody = zod.object({
+  "name": zod.string().min(1),
+  "price": zod.number().min(updateServiceBodyPriceMin),
+  "durationMinutes": zod.number().min(1),
+  "description": zod.string().optional(),
+  "requiresConsultation": zod.boolean(),
+  "requiresDeposit": zod.boolean(),
+  "aiCanAutoBook": zod.boolean()
+})
+
+export const UpdateServiceResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "price": zod.number(),
+  "durationMinutes": zod.number(),
+  "description": zod.string().nullish(),
+  "requiresConsultation": zod.boolean(),
+  "requiresDeposit": zod.boolean(),
+  "aiCanAutoBook": zod.boolean()
+})
+
+
+/**
+ * @summary Delete a service
+ */
+export const DeleteServiceParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const DeleteServiceResponse = zod.void()
+
+

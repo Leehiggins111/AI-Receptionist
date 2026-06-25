@@ -11,6 +11,8 @@ tags:
     description: Health operations
   - name: business-profile
     description: Business profile operations
+  - name: services
+    description: Service management operations
 paths:
   /healthz:
     get:
@@ -58,6 +60,80 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BusinessProfile"
+
+  /services:
+    get:
+      operationId: listServices
+      tags: [services]
+      summary: List all services
+      responses:
+        "200":
+          description: List of services
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Service"
+    post:
+      operationId: createService
+      tags: [services]
+      summary: Create a new service
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+
+  /services/{id}:
+    put:
+      operationId: updateService
+      tags: [services]
+      summary: Update a service
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+        "404":
+          description: Not found
+    delete:
+      operationId: deleteService
+      tags: [services]
+      summary: Delete a service
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
 
 components:
   schemas:
@@ -144,3 +220,59 @@ components:
           type: string
         openingHours:
           $ref: "#/components/schemas/OpeningHours"
+
+    Service:
+      type: object
+      required:
+        - id
+        - name
+        - price
+        - durationMinutes
+        - requiresConsultation
+        - requiresDeposit
+        - aiCanAutoBook
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        price:
+          type: number
+        durationMinutes:
+          type: integer
+        description:
+          type: ["string", "null"]
+        requiresConsultation:
+          type: boolean
+        requiresDeposit:
+          type: boolean
+        aiCanAutoBook:
+          type: boolean
+
+    ServiceInput:
+      type: object
+      required:
+        - name
+        - price
+        - durationMinutes
+        - requiresConsultation
+        - requiresDeposit
+        - aiCanAutoBook
+      properties:
+        name:
+          type: string
+          minLength: 1
+        price:
+          type: number
+          minimum: 0
+        durationMinutes:
+          type: integer
+          minimum: 1
+        description:
+          type: string
+        requiresConsultation:
+          type: boolean
+        requiresDeposit:
+          type: boolean
+        aiCanAutoBook:
+          type: boolean

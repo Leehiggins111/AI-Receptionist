@@ -54,3 +54,28 @@ export interface BusinessProfileInput {
   openingHours?: OpeningHours;
 }
 
+export interface Service {
+  id: number;
+  name: string;
+  price: number;
+  durationMinutes: number;
+  /** @nullable */
+  description?: string | null;
+  requiresConsultation: boolean;
+  requiresDeposit: boolean;
+  aiCanAutoBook: boolean;
+}
+
+export interface ServiceInput {
+  /** @minLength 1 */
+  name: string;
+  /** @minimum 0 */
+  price: number;
+  /** @minimum 1 */
+  durationMinutes: number;
+  description?: string;
+  requiresConsultation: boolean;
+  requiresDeposit: boolean;
+  aiCanAutoBook: boolean;
+}
+
