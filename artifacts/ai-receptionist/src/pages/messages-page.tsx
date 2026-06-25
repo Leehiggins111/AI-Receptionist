@@ -3,6 +3,7 @@ import {
   DEMO_CONVERSATIONS,
   STATUS_CONFIG,
   type Conversation,
+  type ConversationMessage,
   type MessageStatus,
 } from "@/data/messages";
 import {
@@ -36,6 +37,9 @@ import {
   MessageSquare,
   ChevronDown,
   ChevronUp,
+  UserX,
+  ShieldAlert,
+  Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -58,7 +62,7 @@ function formatRelativeTime(iso: string): string {
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins}m`;
   if (hours < 24 && isToday(d)) return `${hours}h`;
-  if (isYesterday(d)) return `Yesterday`;
+  if (isYesterday(d)) return "Yesterday";
   return format(d, "d MMM");
 }
 
@@ -88,14 +92,53 @@ function initials(name: string): string {
   return name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 }
 
+// ─── Confidence config ────────────────────────────────────────────────────────
+
+function confidenceConfig(score: number) {
+  if (score >= 90) return {
+    label: "High Confidence",
+    tier: "high",
+    borderClass:    "border-l-emerald-500",
+    headerBg:       "bg-emerald-50",
+    scoreText:      "text-emerald-700",
+    scoreBg:        "bg-emerald-100",
+    barColor:       "bg-emerald-500",
+    pillBg:         "bg-emerald-100",
+    pillText:       "text-emerald-800",
+    dotColor:       "bg-emerald-500",
+  } as const;
+  if (score >= 70) return {
+    label: "Moderate Confidence",
+    tier: "medium",
+    borderClass:    "border-l-amber-500",
+    headerBg:       "bg-amber-50",
+    scoreText:      "text-amber-700",
+    scoreBg:        "bg-amber-100",
+    barColor:       "bg-amber-500",
+    pillBg:         "bg-amber-100",
+    pillText:       "text-amber-800",
+    dotColor:       "bg-amber-500",
+  } as const;
+  return {
+    label: "Low Confidence",
+    tier: "low",
+    borderClass:    "border-l-red-500",
+    headerBg:       "bg-red-50",
+    scoreText:      "text-red-700",
+    scoreBg:        "bg-red-100",
+    barColor:       "bg-red-500",
+    pillBg:         "bg-red-100",
+    pillText:       "text-red-800",
+    dotColor:       "bg-red-500",
+  } as const;
+}
+
 // ─── Status pill ──────────────────────────────────────────────────────────────
 
 function StatusPill({ status }: { status: MessageStatus }) {
   const cfg = STATUS_CONFIG[status];
   return (
-    <span
-      className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${cfg.bg} ${cfg.text}`}
-    >
+    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${cfg.bg} ${cfg.text}`}>
       <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
       {cfg.label}
     </span>
@@ -104,16 +147,10 @@ function StatusPill({ status }: { status: MessageStatus }) {
 
 // ─── Avatar ───────────────────────────────────────────────────────────────────
 
-function Avatar({
-  name,
-  size = "md",
-}: {
-  name: string;
-  size?: "sm" | "md" | "lg";
-}) {
+function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
   const sz =
     size === "sm" ? "w-7 h-7 text-[10px]" :
-    size === "lg" ? "w-11 h-11 text-sm" :
+    size === "lg" ? "w-11 h-11 text-sm"   :
     "w-9 h-9 text-xs";
   return (
     <div
@@ -127,31 +164,18 @@ function Avatar({
 
 // ─── Conversation list item ───────────────────────────────────────────────────
 
-function ConvItem({
-  conv,
-  selected,
-  onClick,
-}: {
-  conv: Conversation;
-  selected: boolean;
-  onClick: () => void;
-}) {
+function ConvItem({ conv, selected, onClick }: { conv: Conversation; selected: boolean; onClick: () => void }) {
   const last = conv.messages[conv.messages.length - 1];
-  const isAiDraftPending =
-    last?.role === "ai_draft" && !last.approved;
-  const previewPrefix = isAiDraftPending ? "✦ AI Draft: " : "";
+  const isAiDraftPending = last?.role === "ai_draft" && !last.approved;
   const rawPreview = last?.content.replace(/\n/g, " ") ?? "";
-  const preview =
-    previewPrefix +
-    rawPreview.slice(0, 52) +
-    (rawPreview.length > 52 ? "…" : "");
+  const preview = (isAiDraftPending ? "✦ AI Draft: " : "") + rawPreview.slice(0, 52) + (rawPreview.length > 52 ? "…" : "");
 
   return (
     <button
       onClick={onClick}
       className={[
-        "w-full text-left px-4 py-4 transition-all border-b border-slate-100",
-        "hover:bg-slate-50 focus:outline-none",
+        "w-full text-left px-4 py-4 transition-all border-b border-slate-100 focus:outline-none",
+        "hover:bg-slate-50",
         selected
           ? "bg-indigo-50/70 border-l-[3px] border-l-indigo-600"
           : "border-l-[3px] border-l-transparent",
@@ -166,22 +190,12 @@ function ConvItem({
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2 mb-1">
-            <p
-              className={`text-[13px] leading-tight truncate ${
-                selected ? "font-semibold text-indigo-900" : "font-semibold text-slate-800"
-              }`}
-            >
+            <p className={`text-[13px] leading-tight truncate ${selected ? "font-semibold text-indigo-900" : "font-semibold text-slate-800"}`}>
               {conv.customerName}
             </p>
-            <span className="text-[11px] text-slate-400 shrink-0 mt-px">
-              {formatRelativeTime(conv.updatedAt)}
-            </span>
+            <span className="text-[11px] text-slate-400 shrink-0 mt-px">{formatRelativeTime(conv.updatedAt)}</span>
           </div>
-          <p
-            className={`text-[12px] truncate mb-2 leading-snug ${
-              isAiDraftPending ? "text-violet-600 font-medium" : "text-slate-500"
-            }`}
-          >
+          <p className={`text-[12px] truncate mb-2 leading-snug ${isAiDraftPending ? "text-violet-600 font-medium" : "text-slate-500"}`}>
             {preview}
           </p>
           <StatusPill status={conv.status} />
@@ -191,18 +205,145 @@ function ConvItem({
   );
 }
 
-// ─── Message bubble ───────────────────────────────────────────────────────────
+// ─── AI Draft Card ────────────────────────────────────────────────────────────
+
+function AiDraftCard({
+  message,
+  onSend,
+  onEdit,
+  onEscalate,
+}: {
+  message: ConversationMessage;
+  onSend: () => void;
+  onEdit: (text: string) => void;
+  onEscalate: () => void;
+}) {
+  const score = message.confidence ?? 75;
+  const cfg = confidenceConfig(score);
+  const isLow = cfg.tier === "low";
+  const isHigh = cfg.tier === "high";
+
+  return (
+    <div className={`rounded-xl border border-slate-200 border-l-4 ${cfg.borderClass} overflow-hidden shadow-sm mb-6`}>
+
+      {/* Human-review banner for low confidence */}
+      {isLow && (
+        <div className="flex items-center gap-2.5 px-5 py-2.5 bg-red-600 text-white">
+          <ShieldAlert className="w-4 h-4 shrink-0" />
+          <p className="text-[12px] font-semibold">
+            Human Review Recommended — Confidence below 70%, please review carefully before sending.
+          </p>
+        </div>
+      )}
+
+      {/* Header: AI label + confidence + reasoning */}
+      <div className={`${cfg.headerBg} px-5 py-4 border-b border-slate-200/70`}>
+        <div className="flex items-start justify-between gap-4">
+
+          {/* Left: icon, title, reasoning */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-sm shrink-0">
+                <Sparkles className="w-3 h-3 text-white" />
+              </div>
+              <span className="text-[13px] font-bold text-slate-800">AI Draft Reply</span>
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${cfg.pillBg} ${cfg.pillText}`}>
+                {cfg.label}
+              </span>
+            </div>
+
+            {/* Reasoning */}
+            <div className="flex items-start gap-2 ml-8">
+              <Info className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+              <p className="text-[12px] text-slate-600 leading-snug italic">
+                {message.reasoning ?? "AI-generated reply based on the customer's message and booking history."}
+              </p>
+            </div>
+          </div>
+
+          {/* Right: confidence score */}
+          <div className="shrink-0 flex flex-col items-end gap-1.5">
+            <div className={`text-[28px] font-black leading-none ${cfg.scoreText}`}>
+              {score}%
+            </div>
+            <div className="w-24 h-2 bg-white/70 rounded-full overflow-hidden border border-slate-200">
+              <div
+                className={`h-full rounded-full transition-all ${cfg.barColor}`}
+                style={{ width: `${score}%` }}
+              />
+            </div>
+            <p className={`text-[10px] font-semibold uppercase tracking-wide ${cfg.scoreText}`}>
+              Confidence
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Reply body */}
+      <div className="bg-white px-5 py-4">
+        <p className="text-[13px] text-slate-800 leading-relaxed whitespace-pre-wrap">{message.content}</p>
+      </div>
+
+      {/* Actions */}
+      <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center gap-2.5">
+
+        {/* Send Reply — primary only if confidence is not low */}
+        <Button
+          size="sm"
+          className={[
+            "h-9 text-[12px] gap-2 px-4 font-semibold",
+            isLow
+              ? "bg-slate-200 text-slate-600 hover:bg-slate-300"
+              : "bg-emerald-600 hover:bg-emerald-700 shadow-sm",
+          ].join(" ")}
+          onClick={onSend}
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          Send Reply
+        </Button>
+
+        {/* Edit Reply */}
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-9 text-[12px] gap-2 px-4 font-semibold"
+          onClick={() => onEdit(message.content)}
+        >
+          <Pencil className="w-3.5 h-3.5" />
+          Edit Reply
+        </Button>
+
+        {/* Divider */}
+        <div className="flex-1" />
+
+        {/* Escalate to Human — primary if low confidence */}
+        <Button
+          size="sm"
+          variant={isLow ? "default" : "outline"}
+          className={[
+            "h-9 text-[12px] gap-2 px-4 font-semibold",
+            isLow
+              ? "bg-red-600 hover:bg-red-700 text-white shadow-sm"
+              : "text-slate-600 border-slate-300 hover:bg-slate-100",
+          ].join(" ")}
+          onClick={onEscalate}
+        >
+          <UserX className="w-3.5 h-3.5" />
+          Escalate to Human
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Standard message bubble ──────────────────────────────────────────────────
 
 function MessageBubble({
   message,
   customerName,
-  onApproveDraft,
-  onEditDraft,
 }: {
-  message: Conversation["messages"][number];
+  message: ConversationMessage;
   customerName: string;
-  onApproveDraft: () => void;
-  onEditDraft: (text: string) => void;
 }) {
   // Outbound (owner sent or approved AI)
   if (message.role === "owner" || (message.role === "ai_draft" && message.approved)) {
@@ -218,53 +359,7 @@ function MessageBubble({
           <div className="bg-indigo-600 text-white px-4 py-3 rounded-2xl rounded-tr-sm text-[13px] leading-relaxed whitespace-pre-wrap shadow-sm">
             {message.content}
           </div>
-          <p className="text-[11px] text-slate-400 text-right mt-1.5">
-            {formatTime(message.timestamp)}
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  // AI draft awaiting approval
-  if (message.role === "ai_draft") {
-    return (
-      <div className="flex gap-3 mb-5">
-        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shrink-0 mt-0.5 shadow-md">
-          <Sparkles className="w-3.5 h-3.5 text-white" />
-        </div>
-        <div className="max-w-[78%]">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="text-[11px] font-bold text-violet-700 tracking-wide uppercase">
-              AI Draft
-            </span>
-            <span className="text-[10px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-semibold">
-              Awaiting Approval
-            </span>
-          </div>
-          <div className="bg-white border border-violet-200 border-dashed px-4 py-3.5 rounded-2xl rounded-tl-sm text-[13px] leading-relaxed text-slate-700 whitespace-pre-wrap shadow-sm">
-            {message.content}
-          </div>
-          <div className="flex items-center gap-2 mt-3">
-            <Button
-              size="sm"
-              className="h-8 text-[12px] bg-emerald-600 hover:bg-emerald-700 gap-1.5 px-3 shadow-sm"
-              onClick={onApproveDraft}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Approve & Send
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8 text-[12px] gap-1.5 px-3"
-              onClick={() => onEditDraft(message.content)}
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              Edit Draft
-            </Button>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-2">{formatTime(message.timestamp)}</p>
+          <p className="text-[11px] text-slate-400 text-right mt-1.5">{formatTime(message.timestamp)}</p>
         </div>
       </div>
     );
@@ -272,7 +367,7 @@ function MessageBubble({
 
   // Inbound customer message
   return (
-    <div className="flex gap-3 mb-5">
+    <div className="flex gap-3 mb-4">
       <Avatar name={customerName} size="sm" />
       <div className="max-w-[78%]">
         <p className="text-[11px] font-semibold text-slate-500 mb-1.5 ml-0.5">{customerName}</p>
@@ -288,15 +383,9 @@ function MessageBubble({
 // ─── Collapsible section ──────────────────────────────────────────────────────
 
 function Section({
-  title,
-  children,
-  defaultOpen = true,
-  icon,
+  title, children, defaultOpen = true, icon,
 }: {
-  title: string;
-  children: React.ReactNode;
-  defaultOpen?: boolean;
-  icon?: React.ReactNode;
+  title: string; children: React.ReactNode; defaultOpen?: boolean; icon?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
@@ -307,15 +396,9 @@ function Section({
       >
         <div className="flex items-center gap-1.5">
           {icon && <span className="text-slate-400">{icon}</span>}
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">
-            {title}
-          </span>
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{title}</span>
         </div>
-        {open ? (
-          <ChevronUp className="w-3 h-3 text-slate-400" />
-        ) : (
-          <ChevronDown className="w-3 h-3 text-slate-400" />
-        )}
+        {open ? <ChevronUp className="w-3 h-3 text-slate-400" /> : <ChevronDown className="w-3 h-3 text-slate-400" />}
       </button>
       {open && <div className="px-4 pb-4">{children}</div>}
     </div>
@@ -331,24 +414,18 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
   const today = useMemo(() => new Date("2026-06-25"), []);
 
   const brain = useMemo(
-    () =>
-      buildAiBrainContext(
-        DEMO_CUSTOMERS,
-        DEMO_CUSTOMER_APPOINTMENTS,
-        DEMO_CUSTOMER_MESSAGES,
-        staff.length > 0 ? staff : DEMO_STAFF,
-        DEMO_SERVICES,
-        timeOffRecords.length > 0 ? timeOffRecords : DEMO_TIME_OFF,
-        rotas,
-        today,
-      ),
+    () => buildAiBrainContext(
+      DEMO_CUSTOMERS, DEMO_CUSTOMER_APPOINTMENTS, DEMO_CUSTOMER_MESSAGES,
+      staff.length > 0 ? staff : DEMO_STAFF, DEMO_SERVICES,
+      timeOffRecords.length > 0 ? timeOffRecords : DEMO_TIME_OFF,
+      rotas, today,
+    ),
     [staff, timeOffRecords, rotas, today],
   );
 
   const customer = DEMO_CUSTOMERS.find((c) => c.id === customerId);
   const ck = brain.customers.find((c) => c.id === customerId);
   const prefs = BOOKING_PREFERENCES[customerId];
-
   if (!customer || !ck) return null;
 
   const tierClasses: Record<string, string> = {
@@ -360,30 +437,24 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      {/* Identity card */}
+      {/* Identity */}
       <div className="px-4 pt-4 pb-4 border-b border-slate-100">
         <div className="flex items-center gap-3 mb-3">
           <Avatar name={customer.name} size="lg" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 mb-0.5">
               <p className="font-bold text-slate-900 text-[14px] leading-tight">{customer.name}</p>
-              {customer.status === "vip" && (
-                <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
-              )}
+              {customer.status === "vip" && <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />}
             </div>
             <p className="text-[12px] text-slate-500 capitalize">{customer.status} customer</p>
           </div>
         </div>
-
         <div className="flex items-center gap-2 text-[12px] text-slate-600 mb-2.5">
           <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           {customer.phone}
         </div>
-
         <div className="flex items-center gap-2">
-          <span
-            className={`text-[10px] font-bold px-2 py-1 rounded-full ${tierClasses[ck.healthTier] ?? "bg-slate-100 text-slate-600"}`}
-          >
+          <span className={`text-[10px] font-bold px-2 py-1 rounded-full ${tierClasses[ck.healthTier] ?? "bg-slate-100 text-slate-600"}`}>
             {ck.healthTier} health
           </span>
           <span className="text-[11px] text-slate-400">Score: {ck.healthScore}/100</span>
@@ -415,13 +486,9 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
       <Section title="Appointments" icon={<CalendarDays className="w-3 h-3" />}>
         {ck.nextAppointmentDate ? (
           <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3 mb-3">
-            <p className="text-[11px] font-bold text-indigo-700 uppercase tracking-wide mb-1">
-              Next appointment
-            </p>
+            <p className="text-[11px] font-bold text-indigo-700 uppercase tracking-wide mb-1">Next appointment</p>
             <p className="text-[13px] font-semibold text-indigo-900">{ck.nextAppointmentDate}</p>
-            <p className="text-[12px] text-indigo-600 mt-0.5">
-              {ck.nextAppointmentService} · {ck.nextAppointmentStaff}
-            </p>
+            <p className="text-[12px] text-indigo-600 mt-0.5">{ck.nextAppointmentService} · {ck.nextAppointmentStaff}</p>
           </div>
         ) : (
           <p className="text-[12px] text-slate-400 italic mb-3">No upcoming appointment</p>
@@ -433,9 +500,7 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
               <span className="font-medium text-slate-700">
                 {ck.lastVisitDate}
                 {ck.weeksSinceLastVisit !== null && (
-                  <span
-                    className={`ml-1 font-normal ${ck.weeksSinceLastVisit >= 8 ? "text-amber-500" : "text-slate-400"}`}
-                  >
+                  <span className={`ml-1 font-normal ${ck.weeksSinceLastVisit >= 8 ? "text-amber-500" : "text-slate-400"}`}>
                     ({ck.weeksSinceLastVisit}w ago)
                   </span>
                 )}
@@ -449,41 +514,31 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
         </div>
       </Section>
 
-      {/* Booking preferences */}
+      {/* Preferences */}
       <Section title="Preferences" icon={<Users className="w-3 h-3" />}>
         <div className="space-y-2.5">
           {ck.preferredStylist && (
             <div className="flex items-center justify-between text-[12px]">
-              <span className="text-slate-500 flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-slate-400" /> Stylist
-              </span>
+              <span className="text-slate-500 flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-slate-400" />Stylist</span>
               <span className="font-semibold text-slate-800">{ck.preferredStylist}</span>
             </div>
           )}
           {ck.preferredService && (
             <div className="flex items-center justify-between text-[12px]">
-              <span className="text-slate-500 flex items-center gap-1.5">
-                <Scissors className="w-3.5 h-3.5 text-slate-400" /> Service
-              </span>
+              <span className="text-slate-500 flex items-center gap-1.5"><Scissors className="w-3.5 h-3.5 text-slate-400" />Service</span>
               <span className="font-semibold text-slate-800">{ck.preferredService}</span>
             </div>
           )}
           {prefs?.preferredDays && (
             <div className="flex items-center justify-between text-[12px]">
-              <span className="text-slate-500 flex items-center gap-1.5">
-                <CalendarDays className="w-3.5 h-3.5 text-slate-400" /> Day
-              </span>
+              <span className="text-slate-500 flex items-center gap-1.5"><CalendarDays className="w-3.5 h-3.5 text-slate-400" />Day</span>
               <span className="font-semibold text-slate-800">{prefs.preferredDays}</span>
             </div>
           )}
           {prefs?.preferredTime && (
             <div className="flex items-center justify-between text-[12px]">
-              <span className="text-slate-500 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-slate-400" /> Time
-              </span>
-              <span className="font-semibold text-slate-800 text-right max-w-[120px]">
-                {prefs.preferredTime}
-              </span>
+              <span className="text-slate-500 flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-slate-400" />Time</span>
+              <span className="font-semibold text-slate-800 text-right max-w-[120px]">{prefs.preferredTime}</span>
             </div>
           )}
         </div>
@@ -494,10 +549,7 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
         <Section title="Tags" icon={<Tag className="w-3 h-3" />} defaultOpen={false}>
           <div className="flex flex-wrap gap-1.5">
             {ck.tags.map((tag) => (
-              <span
-                key={tag}
-                className="text-[11px] bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-medium"
-              >
+              <span key={tag} className="text-[11px] bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-medium">
                 {tag}
               </span>
             ))}
@@ -507,33 +559,29 @@ function CustomerContextPanel({ customerId }: { customerId: number }) {
 
       {/* AI Memory */}
       {ck.aiMemory.length > 0 && (
-        <Section
-          title="AI Memory"
-          icon={<Sparkles className="w-3 h-3 text-violet-400" />}
-          defaultOpen={false}
-        >
+        <Section title="AI Memory" icon={<Sparkles className="w-3 h-3 text-violet-400" />} defaultOpen={false}>
           <div className="space-y-2.5">
             {ck.aiMemory.slice(0, 4).map((m, i) => (
               <div key={i} className="flex items-start gap-2">
                 <span className="text-base leading-none mt-0.5">{m.emoji}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[12px] text-slate-700 leading-snug">{m.fact}</p>
-                </div>
-                <span
-                  className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                    m.confidence >= 80
-                      ? "bg-emerald-100 text-emerald-700"
-                      : m.confidence >= 65
-                        ? "bg-blue-100 text-blue-700"
-                        : "bg-slate-100 text-slate-500"
-                  }`}
-                >
-                  {m.confidence}%
-                </span>
+                <p className="flex-1 text-[12px] text-slate-700 leading-snug min-w-0">{m.fact}</p>
+                <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                  m.confidence >= 80 ? "bg-emerald-100 text-emerald-700" :
+                  m.confidence >= 65 ? "bg-blue-100 text-blue-700" :
+                  "bg-slate-100 text-slate-500"
+                }`}>{m.confidence}%</span>
               </div>
             ))}
           </div>
         </Section>
+      )}
+
+      {ck.depositRequired && (
+        <div className="px-4 py-3">
+          <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            <p className="text-[11px] font-semibold text-amber-700">⚠️ Deposit required on all bookings</p>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -587,14 +635,12 @@ export default function MessagesPage() {
     };
     setConversations((prev) =>
       prev.map((conv) =>
-        conv.id !== convId
-          ? conv
-          : {
-              ...conv,
-              messages: [...conv.messages, newMsg],
-              status: conv.status === "new" ? ("ai_replied" as MessageStatus) : conv.status,
-              updatedAt: new Date().toISOString(),
-            },
+        conv.id !== convId ? conv : {
+          ...conv,
+          messages: [...conv.messages, newMsg],
+          status: conv.status === "new" ? ("ai_replied" as MessageStatus) : conv.status,
+          updatedAt: new Date().toISOString(),
+        },
       ),
     );
     setReplyText("");
@@ -603,9 +649,9 @@ export default function MessagesPage() {
   function markNeedsHuman(convId: string) {
     setConversations((prev) =>
       prev.map((conv) =>
-        conv.id !== convId
-          ? conv
-          : { ...conv, status: "needs_human" as MessageStatus, updatedAt: new Date().toISOString() },
+        conv.id !== convId ? conv : {
+          ...conv, status: "needs_human" as MessageStatus, updatedAt: new Date().toISOString(),
+        },
       ),
     );
   }
@@ -613,9 +659,9 @@ export default function MessagesPage() {
   function markBooked(convId: string) {
     setConversations((prev) =>
       prev.map((conv) =>
-        conv.id !== convId
-          ? conv
-          : { ...conv, status: "booked" as MessageStatus, updatedAt: new Date().toISOString() },
+        conv.id !== convId ? conv : {
+          ...conv, status: "booked" as MessageStatus, updatedAt: new Date().toISOString(),
+        },
       ),
     );
   }
@@ -623,9 +669,9 @@ export default function MessagesPage() {
   function claimConversation(convId: string) {
     setConversations((prev) =>
       prev.map((c) =>
-        c.id !== convId
-          ? c
-          : { ...c, status: "ai_replied" as MessageStatus, updatedAt: new Date().toISOString() },
+        c.id !== convId ? c : {
+          ...c, status: "ai_replied" as MessageStatus, updatedAt: new Date().toISOString(),
+        },
       ),
     );
   }
@@ -633,17 +679,16 @@ export default function MessagesPage() {
   // ── Filters ───────────────────────────────────────────────────────────────
 
   const FILTER_TABS: { key: MessageStatus | "all"; label: string }[] = [
-    { key: "all", label: "All" },
-    { key: "new", label: "New" },
-    { key: "needs_human", label: "Needs Human" },
+    { key: "all",               label: "All" },
+    { key: "new",               label: "New" },
+    { key: "needs_human",       label: "Needs Human" },
     { key: "booking_requested", label: "Booking" },
   ];
 
   const filteredConversations = conversations
     .filter((c) => {
       if (filterStatus !== "all" && c.status !== filterStatus) return false;
-      if (searchQuery && !c.customerName.toLowerCase().includes(searchQuery.toLowerCase()))
-        return false;
+      if (searchQuery && !c.customerName.toLowerCase().includes(searchQuery.toLowerCase())) return false;
       return true;
     })
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -664,7 +709,6 @@ export default function MessagesPage() {
       {/* ═══════════════ LEFT — Conversation list (~25%) ═════════════════════ */}
       <div className="w-[300px] shrink-0 flex flex-col border-r border-slate-200 bg-white">
 
-        {/* Header */}
         <div className="px-4 pt-4 pb-3 border-b border-slate-100">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-[15px] font-bold text-slate-900">Conversations</h2>
@@ -684,13 +728,9 @@ export default function MessagesPage() {
           </div>
         </div>
 
-        {/* Filter tabs */}
         <div className="flex gap-0.5 px-3 py-2 border-b border-slate-100 bg-slate-50/60 overflow-x-auto">
           {FILTER_TABS.map((tab) => {
-            const count =
-              tab.key !== "all"
-                ? statusCounts[tab.key as keyof typeof statusCounts]
-                : undefined;
+            const count = tab.key !== "all" ? statusCounts[tab.key as keyof typeof statusCounts] : undefined;
             const active = filterStatus === tab.key;
             return (
               <button
@@ -714,7 +754,6 @@ export default function MessagesPage() {
           })}
         </div>
 
-        {/* List */}
         <div className="flex-1 overflow-y-auto">
           {filteredConversations.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full py-12 text-slate-400">
@@ -734,7 +773,7 @@ export default function MessagesPage() {
         </div>
       </div>
 
-      {/* ═══════════════ CENTRE — Thread (~50%) ══════════════════════════════ */}
+      {/* ═══════════════ CENTRE — AI Receptionist Workspace (~50%) ══════════ */}
       <div className="flex-1 flex flex-col overflow-hidden bg-slate-50">
         {selected ? (
           <>
@@ -753,8 +792,6 @@ export default function MessagesPage() {
                   </p>
                 </div>
               </div>
-
-              {/* Action buttons */}
               <div className="flex items-center gap-2">
                 {selected.status === "booking_requested" && (
                   <Button
@@ -773,12 +810,7 @@ export default function MessagesPage() {
                   </div>
                 )}
                 {selected.status === "needs_human" && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 text-[12px] gap-1.5"
-                    onClick={() => claimConversation(selected.id)}
-                  >
+                  <Button size="sm" variant="outline" className="h-8 text-[12px] gap-1.5" onClick={() => claimConversation(selected.id)}>
                     <UserCheck className="w-3.5 h-3.5" />
                     Claim Conversation
                   </Button>
@@ -797,59 +829,29 @@ export default function MessagesPage() {
               </div>
             </div>
 
-            {/* AI approval banner */}
-            {pendingDraft && (
-              <div className="px-6 py-2.5 bg-violet-50 border-b border-violet-200 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-3.5 h-3.5 text-violet-600 shrink-0" />
-                  <p className="text-[12px] text-violet-800 font-medium">
-                    AI has drafted a reply — review it in the thread below.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    className="h-7 text-[11px] bg-emerald-600 hover:bg-emerald-700 gap-1"
-                    onClick={() => approveDraft(selected.id)}
-                  >
-                    <CheckCircle2 className="w-3 h-3" />
-                    Approve & Send
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-[11px] gap-1"
-                    onClick={() => editDraftToReply(pendingDraft.content)}
-                  >
-                    <Pencil className="w-3 h-3" />
-                    Edit
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {/* Needs-human banner */}
-            {selected.status === "needs_human" && !pendingDraft && (
-              <div className="px-6 py-2.5 bg-amber-50 border-b border-amber-200 flex items-center gap-2">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                <p className="text-[12px] text-amber-800 font-medium">
-                  This conversation needs human attention. Reply directly or claim it to take ownership.
-                </p>
-              </div>
-            )}
-
-            {/* Message thread */}
+            {/* Thread */}
             <div className="flex-1 overflow-y-auto px-6 py-6">
               <div className="max-w-2xl mx-auto">
-                {selected.messages.map((msg) => (
-                  <MessageBubble
-                    key={msg.id}
-                    message={msg}
-                    customerName={selected.customerName}
-                    onApproveDraft={() => approveDraft(selected.id)}
-                    onEditDraft={editDraftToReply}
-                  />
-                ))}
+                {selected.messages.map((msg) => {
+                  if (msg.role === "ai_draft" && !msg.approved) {
+                    return (
+                      <AiDraftCard
+                        key={msg.id}
+                        message={msg}
+                        onSend={() => approveDraft(selected.id)}
+                        onEdit={editDraftToReply}
+                        onEscalate={() => markNeedsHuman(selected.id)}
+                      />
+                    );
+                  }
+                  return (
+                    <MessageBubble
+                      key={msg.id}
+                      message={msg}
+                      customerName={selected.customerName}
+                    />
+                  );
+                })}
                 <div ref={threadEndRef} />
               </div>
             </div>
@@ -857,12 +859,9 @@ export default function MessagesPage() {
             {/* Reply composer */}
             <div className="bg-white border-t border-slate-200 px-6 py-4">
               <div className="max-w-2xl mx-auto">
-                {/* Draft quick-action when editing */}
-                {replyText && pendingDraft && (
+                {pendingDraft && replyText && (
                   <div className="flex items-center gap-2 mb-2">
-                    <p className="text-[11px] text-slate-500">
-                      Editing AI draft — or
-                    </p>
+                    <p className="text-[11px] text-slate-500">Editing AI draft — or</p>
                     <button
                       className="text-[11px] text-indigo-600 font-semibold hover:underline"
                       onClick={() => approveDraft(selected.id)}
@@ -871,10 +870,9 @@ export default function MessagesPage() {
                     </button>
                   </div>
                 )}
-
                 <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm focus-within:ring-2 focus-within:ring-indigo-500 focus-within:border-indigo-300 transition-all">
                   <Textarea
-                    placeholder="Write a reply…"
+                    placeholder="Write a custom reply, or use the AI draft above…"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                     className="w-full resize-none text-[13px] min-h-[80px] max-h-[160px] border-0 rounded-none focus:ring-0 focus-visible:ring-0 shadow-none px-4 pt-3 pb-2 text-slate-800 placeholder:text-slate-400"
@@ -914,9 +912,7 @@ export default function MessagesPage() {
       {/* ═══════════════ RIGHT — Customer context (~25%) ═════════════════════ */}
       <div className="w-[260px] shrink-0 border-l border-slate-200 flex flex-col bg-white">
         <div className="px-4 py-3.5 border-b border-slate-100">
-          <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">
-            Customer Details
-          </h3>
+          <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Customer Details</h3>
         </div>
         {selected ? (
           <CustomerContextPanel customerId={selected.customerId} />

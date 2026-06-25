@@ -13,8 +13,10 @@ export interface ConversationMessage {
   id: string;
   role: MessageRole;
   content: string;
-  timestamp: string; // ISO 8601
-  approved?: boolean; // true once an ai_draft is approved and sent
+  timestamp: string;      // ISO 8601
+  approved?: boolean;     // true once an ai_draft is approved and sent
+  confidence?: number;    // 0–100, present on ai_draft messages
+  reasoning?: string;     // one-sentence explanation of why this reply was chosen
 }
 
 export interface Conversation {
@@ -33,18 +35,19 @@ export const STATUS_CONFIG: Record<
   MessageStatus,
   { label: string; bg: string; text: string; dot: string }
 > = {
-  new:               { label: "New",               bg: "bg-blue-100",   text: "text-blue-700",   dot: "bg-blue-500"   },
-  ai_replied:        { label: "AI Replied",         bg: "bg-purple-100", text: "text-purple-700", dot: "bg-purple-500" },
-  needs_human:       { label: "Needs Human",        bg: "bg-amber-100",  text: "text-amber-700",  dot: "bg-amber-500"  },
-  booking_requested: { label: "Booking Requested",  bg: "bg-green-100",  text: "text-green-700",  dot: "bg-green-500"  },
-  booked:            { label: "Booked",             bg: "bg-emerald-100",text: "text-emerald-700",dot: "bg-emerald-500"},
+  new:               { label: "New",               bg: "bg-blue-100",    text: "text-blue-700",    dot: "bg-blue-500"    },
+  ai_replied:        { label: "AI Replied",         bg: "bg-purple-100",  text: "text-purple-700",  dot: "bg-purple-500"  },
+  needs_human:       { label: "Needs Human",        bg: "bg-amber-100",   text: "text-amber-700",   dot: "bg-amber-500"   },
+  booking_requested: { label: "Booking Requested",  bg: "bg-green-100",   text: "text-green-700",   dot: "bg-green-500"   },
+  booked:            { label: "Booked",             bg: "bg-emerald-100", text: "text-emerald-700", dot: "bg-emerald-500" },
 };
 
 // ─── Demo data ────────────────────────────────────────────────────────────────
 // Today: 2026-06-25T09:52:00
 
 export const DEMO_CONVERSATIONS: Conversation[] = [
-  // ── Ava Davis — cancel tomorrow (most recent, 20 min ago) ──────────────────
+
+  // ── Ava Davis — cancel within 24 h (most recent) ──────────────────────────
   {
     id: "conv-5",
     customerId: 5,
@@ -64,6 +67,9 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
         id: "m5-2",
         role: "ai_draft",
         timestamp: "2026-06-25T09:33:00Z",
+        confidence: 71,
+        reasoning:
+          "Cancellation falls inside the 24-hour policy window — the AI has drafted a polite acknowledgement, but a human should confirm whether the late-cancel fee applies before sending.",
         content:
           "Hi Ava! Not a problem at all — thank you for letting us know. I've noted your cancellation request for tomorrow. Just so you're aware, as this is within 24 hours of your appointment our short-notice cancellation policy may apply. A member of our team will be in touch shortly to confirm everything with you.\n\nWe'd love to see you back soon — it's been a while! Once things settle down, shall I have a look at some dates for you?",
         approved: false,
@@ -71,7 +77,7 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
     ],
   },
 
-  // ── Jessica Miller — book with Sarah next Thursday (30 min ago) ────────────
+  // ── Jessica Miller — book with Sarah next Thursday ────────────────────────
   {
     id: "conv-1",
     customerId: 1,
@@ -91,6 +97,9 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
         id: "m1-2",
         role: "ai_draft",
         timestamp: "2026-06-25T09:23:00Z",
+        confidence: 94,
+        reasoning:
+          "Clear booking request from a returning VIP client — Sarah's availability on 2nd July is confirmed and the service, duration, and price all match Jessica's known preferences.",
         content:
           "Hi Jessica! Great to hear from you 😊 I can see Sarah is available next Thursday 2nd July. For the afternoon I have 2:00pm or 3:00pm free for a Cut & Blow Dry (60 mins · £40). Which would work best for you?\n\nNo deposit required for this service. We look forward to seeing you — your last visit was on 18th June. 💇‍♀️",
         approved: false,
@@ -98,7 +107,7 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
     ],
   },
 
-  // ── Priya Khan — reschedule colour appointment (2 h ago) ───────────────────
+  // ── Priya Khan — reschedule colour appointment ────────────────────────────
   {
     id: "conv-2",
     customerId: 2,
@@ -118,6 +127,9 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
         id: "m2-2",
         role: "ai_draft",
         timestamp: "2026-06-25T07:57:00Z",
+        confidence: 86,
+        reasoning:
+          "Reschedule request is clear, but colour consultations require careful slot allocation — verify Samantha's full week 15–18 July availability before confirming.",
         content:
           "Hi Priya! Of course — not a problem at all. Your current booking is with Samantha on 8th July. Looking at the following week, Samantha is available Wednesday 15th through to Saturday 18th July.\n\nDo any of those days work for you? As a reminder, your appointment does include a colour consultation, so we'll want to keep a good slot. Happy to hold something while you check your diary! 🗓️",
         approved: false,
@@ -125,7 +137,7 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
     ],
   },
 
-  // ── Nina Wilson — price for balayage (3 h ago) ─────────────────────────────
+  // ── Nina Wilson — balayage price enquiry ──────────────────────────────────
   {
     id: "conv-4",
     customerId: 4,
@@ -145,6 +157,9 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
         id: "m4-2",
         role: "ai_draft",
         timestamp: "2026-06-25T06:56:00Z",
+        confidence: 92,
+        reasoning:
+          "Straightforward pricing enquiry — the reply correctly includes service cost, duration, patch test requirement, deposit policy, and an offer to book, covering all necessary information.",
         content:
           "Hi Nina! Balayage is £120 and takes around 3 hours in the salon — worth every minute for the result! ✨ It's carried out by Samantha, our colour specialist.\n\nAs it's a colour treatment, we do require a patch test on record and a deposit to secure the booking, along with a brief consultation beforehand. Shall I check Samantha's availability for you?",
         approved: false,
@@ -152,7 +167,7 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
     ],
   },
 
-  // ── Chloe Roberts — first colour / patch test (yesterday) ─────────────────
+  // ── Chloe Roberts — first colour / patch test ─────────────────────────────
   {
     id: "conv-3",
     customerId: 3,
@@ -172,6 +187,9 @@ export const DEMO_CONVERSATIONS: Conversation[] = [
         id: "m3-2",
         role: "ai_draft",
         timestamp: "2026-06-24T15:32:00Z",
+        confidence: 58,
+        reasoning:
+          "New client with no appointment history requesting a first colour treatment — the AI cannot assess suitability or hair condition, and a human consultation is strongly recommended before committing to a service.",
         content:
           "Hi Chloe! How exciting — we'd love to help you with your first colour treatment! 🌈\n\nBefore any colour service, we do require a patch test at least 48 hours before your appointment. It's a quick, free visit where we apply a small amount of the product to your skin to check for any reaction.\n\nAfter that, we'll book you in for a consultation with Samantha, our colour specialist, so we can find the perfect look together. Shall I get you started with a patch test appointment?",
         approved: false,
