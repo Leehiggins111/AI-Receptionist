@@ -23,6 +23,16 @@ export const STAFF_COLORS: { name: string; hex: string }[] = [
   { name: "Indigo", hex: "#6366F1" },
 ];
 
+export interface DayAvailability {
+  enabled: boolean;
+  start: string;
+  end: string;
+  lunchStart: string;
+  lunchEnd: string;
+}
+
+export type WeeklyAvailability = Record<WorkingDay, DayAvailability>;
+
 export interface StaffMember {
   id: number;
   name: string;
@@ -35,7 +45,33 @@ export interface StaffMember {
   services: string[];
   colorHex: string;
   active: boolean;
+  availability: WeeklyAvailability;
+  notes: string;
 }
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function on(
+  start = "09:00",
+  end = "18:00",
+  lunchStart = "13:00",
+  lunchEnd = "14:00",
+): DayAvailability {
+  return { enabled: true, start, end, lunchStart, lunchEnd };
+}
+
+function off(): DayAvailability {
+  return { enabled: false, start: "09:00", end: "18:00", lunchStart: "13:00", lunchEnd: "14:00" };
+}
+
+export const DEFAULT_AVAILABILITY: WeeklyAvailability = {
+  monday: on(),
+  tuesday: on(),
+  wednesday: on(),
+  thursday: on(),
+  friday: on(),
+  saturday: off(),
+  sunday: off(),
+};
 
 export const DEMO_STAFF: StaffMember[] = [
   {
@@ -50,6 +86,16 @@ export const DEMO_STAFF: StaffMember[] = [
     services: ["Cut & Blow Dry", "Dry Cut", "Kids Cut", "Balayage"],
     colorHex: "#3B82F6",
     active: true,
+    notes: "",
+    availability: {
+      monday:    off(),
+      tuesday:   on("09:00", "18:00", "13:00", "14:00"),
+      wednesday: on("09:00", "18:00", "13:00", "14:00"),
+      thursday:  on("09:00", "18:00", "13:00", "14:00"),
+      friday:    on("09:00", "18:00", "13:00", "14:00"),
+      saturday:  on("09:00", "18:00", "13:00", "14:00"),
+      sunday:    off(),
+    },
   },
   {
     id: 2,
@@ -63,6 +109,16 @@ export const DEMO_STAFF: StaffMember[] = [
     services: ["Full Colour", "Highlights", "Balayage", "Colour Correction"],
     colorHex: "#8B5CF6",
     active: true,
+    notes: "Prefers not to take walk-ins for colour services.",
+    availability: {
+      monday:    off(),
+      tuesday:   off(),
+      wednesday: on("09:00", "18:00", "12:30", "13:30"),
+      thursday:  on("09:00", "18:00", "12:30", "13:30"),
+      friday:    on("09:00", "18:00", "12:30", "13:30"),
+      saturday:  on("09:00", "18:00", "12:30", "13:30"),
+      sunday:    off(),
+    },
   },
   {
     id: 3,
@@ -76,5 +132,15 @@ export const DEMO_STAFF: StaffMember[] = [
     services: ["Kids Cut", "Dry Cut", "Blow Dry"],
     colorHex: "#EC4899",
     active: true,
+    notes: "",
+    availability: {
+      monday:    off(),
+      tuesday:   on("09:00", "17:00", "12:00", "13:00"),
+      wednesday: off(),
+      thursday:  on("09:00", "17:00", "12:00", "13:00"),
+      friday:    on("09:00", "17:00", "12:00", "13:00"),
+      saturday:  off(),
+      sunday:    off(),
+    },
   },
 ];

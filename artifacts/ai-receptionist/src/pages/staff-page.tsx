@@ -12,8 +12,9 @@ import { Badge } from "@/components/ui/badge";
 import { PageContainer } from "@/components/layout/page-container";
 import { useStaff } from "@/contexts/staff-context";
 import {
-  ALL_DAYS, STAFF_COLORS, StaffMember, WorkingDay,
+  ALL_DAYS, STAFF_COLORS, StaffMember, WorkingDay, DEFAULT_AVAILABILITY,
 } from "@/data/staff";
+import { StaffProfileSheet } from "@/components/staff/staff-profile-sheet";
 
 // ─── Form state ───────────────────────────────────────────────────────────────
 interface StaffForm {
@@ -45,17 +46,25 @@ const defaultForm = (): StaffForm => ({
 // ─── Staff Card ───────────────────────────────────────────────────────────────
 function StaffCard({
   member,
+  onView,
   onEdit,
   onToggle,
 }: {
   member: StaffMember;
+  onView: (m: StaffMember) => void;
   onEdit: (m: StaffMember) => void;
   onToggle: (m: StaffMember) => void;
 }) {
   return (
-    <div className={`bg-card rounded-xl border border-border shadow-sm overflow-hidden flex flex-col ${!member.active ? "opacity-60" : ""}`}>
+    <div
+      className={`bg-card rounded-xl border border-border shadow-sm overflow-hidden flex flex-col cursor-pointer transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${!member.active ? "opacity-60" : ""}`}
+      role="button"
+      tabIndex={0}
+      onClick={() => onView(member)}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onView(member); }}
+    >
       {/* Colour bar */}
-      <div className="h-1.5" style={{ backgroundColor: member.colorHex }} />
+      <div className="h-1.5 shrink-0" style={{ backgroundColor: member.colorHex }} />
 
       <div className="p-5 flex flex-col gap-4 flex-1">
         {/* Header */}
@@ -72,10 +81,7 @@ function StaffCard({
               <p className="text-sm text-muted-foreground">{member.role}</p>
             </div>
           </div>
-          <Badge
-            variant={member.active ? "default" : "secondary"}
-            className="shrink-0"
-          >
+          <Badge variant={member.active ? "default" : "secondary"} className="shrink-0">
             {member.active ? "Active" : "Inactive"}
           </Badge>
         </div>
@@ -125,10 +131,7 @@ function StaffCard({
           </p>
           <div className="flex flex-wrap gap-1">
             {member.services.slice(0, 3).map((s) => (
-              <span
-                key={s}
-                className="text-[11px] bg-muted text-muted-foreground rounded px-2 py-0.5"
-              >
+              <span key={s} className="text-[11px] bg-muted text-muted-foreground rounded px-2 py-0.5">
                 {s}
               </span>
             ))}
@@ -143,8 +146,11 @@ function StaffCard({
           </div>
         </div>
 
-        {/* Actions */}
-        <div className="flex gap-2 pt-3 border-t border-border mt-auto">
+        {/* Actions — stopPropagation so card click doesn't fire */}
+        <div
+          className="flex gap-2 pt-3 border-t border-border mt-auto"
+          onClick={(e) => e.stopPropagation()}
+        >
           <Button
             variant="outline"
             size="sm"
@@ -171,6 +177,11 @@ function StaffCard({
 export default function StaffPage() {
   const { staff, addStaff, updateStaff } = useStaff();
 
+  // Profile sheet
+  const [profileMemberId, setProfileMemberId] = useState<number | null>(null);
+  const profileMember = staff.find((s) => s.id === profileMemberId) ?? null;
+
+  // Add / Edit modal
   const [modalOpen, setModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<StaffMember | null>(null);
   const [form, setForm] = useState<StaffForm>(defaultForm);
@@ -232,7 +243,12 @@ export default function StaffPage() {
       updateStaff({ ...editingMember, ...form });
     } else {
       const newId = Math.max(0, ...staff.map((s) => s.id)) + 1;
-      addStaff({ id: newId, ...form });
+      addStaff({
+        id: newId,
+        ...form,
+        availability: DEFAULT_AVAILABILITY,
+        notes: "",
+      });
     }
     setModalOpen(false);
     setEditingMember(null);
@@ -260,6 +276,7 @@ export default function StaffPage() {
           <StaffCard
             key={member.id}
             member={member}
+            onView={(m) => setProfileMemberId(m.id)}
             onEdit={openEdit}
             onToggle={handleToggle}
           />
@@ -270,6 +287,16 @@ export default function StaffPage() {
           </div>
         )}
       </div>
+
+      {/* Profile Sheet */}
+      <StaffProfileSheet
+        member={profileMember}
+        onClose={() => setProfileMemberId(null)}
+        onEdit={(m) => {
+          setProfileMemberId(null);
+          openEdit(m);
+        }}
+      />
 
       {/* Add / Edit Modal */}
       <Dialog open={modalOpen} onOpenChange={(o) => { if (!o) setModalOpen(false); }}>
@@ -417,10 +444,12 @@ export default function StaffPage() {
                     type="button"
                     title={c.name}
                     onClick={() => setForm((f) => ({ ...f, colorHex: c.hex }))}
-                    className="w-8 h-8 rounded-full transition-transform hover:scale-110 ring-offset-2"
+                    className="w-8 h-8 rounded-full transition-transform hover:scale-110"
                     style={{
                       backgroundColor: c.hex,
-                      boxShadow: form.colorHex === c.hex ? `0 0 0 2px white, 0 0 0 4px ${c.hex}` : undefined,
+                      boxShadow: form.colorHex === c.hex
+                        ? `0 0 0 2px white, 0 0 0 4px ${c.hex}`
+                        : undefined,
                     }}
                   />
                 ))}
