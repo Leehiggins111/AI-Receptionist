@@ -18,6 +18,7 @@ import {
 import { useGetBusinessProfile } from "@workspace/api-client-react";
 import { useStaff } from "@/contexts/staff-context";
 import { useRota } from "@/contexts/rota-context";
+import { useTimeOff } from "@/contexts/time-off-context";
 import { getWeekKey } from "@/data/rota";
 import type { WorkingDay } from "@/data/staff";
 
@@ -143,6 +144,7 @@ const defaultBlockForm = () => ({
 export default function CalendarPage() {
   const { staff } = useStaff();
   const { rotas } = useRota();
+  const { isOnApprovedLeave } = useTimeOff();
   const { data: profile } = useGetBusinessProfile();
 
   const [view, setView] = useState<"day" | "week" | "month">("day");
@@ -225,18 +227,23 @@ export default function CalendarPage() {
 
   const workingStaff = useMemo(() => {
     const dayKey = DAY_KEYS[currentDate.getDay()];
+    const dateStr = format(currentDate, "yyyy-MM-dd");
     const wk = getWeekKey(currentDate);
     const confirmedRota = rotas.find(r => r.weekKey === wk && r.status === "confirmed");
 
+    let base: typeof staff;
     if (confirmedRota) {
-      return staff.filter(s => {
+      base = staff.filter(s => {
         if (!s.active) return false;
         const row = confirmedRota.rows.find(r => r.staffId === s.id);
         return (row?.days[dayKey]?.dayType ?? "day_off") === "working";
       });
+    } else {
+      base = staff.filter(s => s.active && s.workingDays.includes(dayKey));
     }
-    return staff.filter(s => s.active && s.workingDays.includes(dayKey));
-  }, [staff, currentDate, rotas]);
+    // Exclude staff on approved time off
+    return base.filter(s => !isOnApprovedLeave(s.id, dateStr));
+  }, [staff, currentDate, rotas, isOnApprovedLeave]);
 
   const activeStaff = staff.filter(s => s.active);
 

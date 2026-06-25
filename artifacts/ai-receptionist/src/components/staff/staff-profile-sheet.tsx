@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Edit2, Phone, Mail, X } from "lucide-react";
+import { TimeOffTab } from "./time-off-tab";
 import {
   Sheet, SheetContent,
 } from "@/components/ui/sheet";
@@ -291,14 +292,9 @@ export function StaffProfileSheet({ member, onClose, onEdit }: Props) {
           {/* ── Time Off ─────────────────────────────────────────────────── */}
           <TabsContent
             value="timeoff"
-            className="flex-1 overflow-y-auto px-6 py-5 mt-0"
+            className="flex-1 overflow-hidden px-6 py-5 mt-0"
           >
-            <div className="flex flex-col items-center justify-center h-48 border-2 border-dashed rounded-xl text-center gap-2">
-              <p className="font-medium text-sm text-muted-foreground">
-                Holiday & time off management
-              </p>
-              <p className="text-xs text-muted-foreground/70">Coming soon</p>
-            </div>
+            <TimeOffTab member={member} />
           </TabsContent>
 
           {/* ── Services ─────────────────────────────────────────────────── */}

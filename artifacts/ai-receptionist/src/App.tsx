@@ -15,6 +15,7 @@ import CalendarPage from "@/pages/calendar-page";
 import { SidebarLayout } from "@/components/layout/sidebar-layout";
 import { StaffProvider } from "@/contexts/staff-context";
 import { RotaProvider } from "@/contexts/rota-context";
+import { TimeOffProvider } from "@/contexts/time-off-context";
 
 const queryClient = new QueryClient();
 
@@ -52,12 +53,14 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <StaffProvider>
       <RotaProvider>
+      <TimeOffProvider>
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <Router />
           </WouterRouter>
           <Toaster />
         </TooltipProvider>
+      </TimeOffProvider>
       </RotaProvider>
       </StaffProvider>
     </QueryClientProvider>
