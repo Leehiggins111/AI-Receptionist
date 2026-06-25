@@ -9,6 +9,9 @@
 
 import { differenceInDays, getDay, parseISO } from "date-fns";
 import type { CustomerAppointment, CustomerMessage } from "@/data/customers";
+import {
+  isCompletedStatus, isCancelledStatus, isNoShowStatus, isPastAppointment,
+} from "@/data/customers";
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -103,10 +106,10 @@ export function computeCustomerInsights(
   messages: CustomerMessage[],
 ): CustomerInsights {
 
-  const completed  = appointments.filter(a => a.status === "completed");
-  const cancelled  = appointments.filter(a => a.status === "cancelled");
-  const noShowAppts = appointments.filter(a => a.status === "no-show");
-  const allPast    = appointments.filter(a => a.status !== "upcoming");
+  const completed   = appointments.filter(a => isCompletedStatus(a.status));
+  const cancelled   = appointments.filter(a => isCancelledStatus(a.status));
+  const noShowAppts = appointments.filter(a => isNoShowStatus(a.status));
+  const allPast     = appointments.filter(a => isPastAppointment(a.status));
 
   // ── Preferred stylist ──────────────────────────────────────────────────────
   const preferredStylist: InsightField = (() => {
@@ -441,8 +444,8 @@ export function computeHealthScore(
   const reasons: string[] = [];
   let total = 0;
 
-  const completed = appointments.filter(a => a.status === "completed");
-  const allPast   = appointments.filter(a => a.status !== "upcoming");
+  const completed = appointments.filter(a => isCompletedStatus(a.status));
+  const allPast   = appointments.filter(a => isPastAppointment(a.status));
 
   // ── 1. Visit frequency · 20 pts ──────────────────────────────────────────
   {
@@ -493,7 +496,7 @@ export function computeHealthScore(
 
   // ── 4. Cancellations · 15 pts ────────────────────────────────────────────
   {
-    const cancelled  = appointments.filter(a => a.status === "cancelled").length;
+    const cancelled  = appointments.filter(a => isCancelledStatus(a.status)).length;
     const cancelRate = allPast.length > 0 ? (cancelled / allPast.length) * 100 : 0;
     let pts: number; let reason: string;
     if (allPast.length === 0)   { pts = 10; reason = "No appointment history yet."; }
@@ -509,7 +512,7 @@ export function computeHealthScore(
 
   // ── 5. No-shows · 15 pts ─────────────────────────────────────────────────
   {
-    const noShows   = appointments.filter(a => a.status === "no-show").length;
+    const noShows   = appointments.filter(a => isNoShowStatus(a.status)).length;
     const noShowRate = allPast.length > 0 ? (noShows / allPast.length) * 100 : 0;
     let pts: number; let reason: string;
     if (allPast.length === 0) { pts = 10; reason = "No attendance history yet."; }
@@ -559,7 +562,7 @@ export function computeHealthScore(
 
   // ── 8. Trust & deposit · 5 pts ───────────────────────────────────────────
   {
-    const noShowCount = appointments.filter(a => a.status === "no-show").length;
+    const noShowCount = appointments.filter(a => isNoShowStatus(a.status)).length;
     let pts: number; let reason: string;
     if (!depositRequired)      { pts = 5; reason = "Trusted client — no deposit required."; }
     else if (noShowCount === 0){ pts = 3; reason = "Deposit in place; has always honoured bookings."; }
@@ -604,10 +607,10 @@ export function generateCustomerTags(
   const push = (id: string, label: string, classes: string) =>
     tags.push({ id, label, classes });
 
-  const completed  = appointments.filter(a => a.status === "completed");
-  const allPast    = appointments.filter(a => a.status !== "upcoming");
-  const cancelled  = appointments.filter(a => a.status === "cancelled").length;
-  const noShows    = appointments.filter(a => a.status === "no-show").length;
+  const completed  = appointments.filter(a => isCompletedStatus(a.status));
+  const allPast    = appointments.filter(a => isPastAppointment(a.status));
+  const cancelled  = appointments.filter(a => isCancelledStatus(a.status)).length;
+  const noShows    = appointments.filter(a => isNoShowStatus(a.status)).length;
   const cancelRate = allPast.length > 0 ? (cancelled / allPast.length) * 100 : 0;
   const noShowRate = allPast.length > 0 ? (noShows  / allPast.length) * 100 : 0;
 

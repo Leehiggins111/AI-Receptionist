@@ -14,9 +14,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import {
   type Customer, type CustomerAppointment, type CustomerMessage, type CustomerStatus,
-  CUSTOMER_STATUS_CONFIG, customerAvatarColor, formatPrice,
+  CUSTOMER_STATUS_CONFIG, APPOINTMENT_STATUS_CONFIG,
+  customerAvatarColor, formatPrice,
   getAppointmentsForCustomer, DEMO_CUSTOMER_MESSAGES,
   BOOKING_PREFERENCES,
+  isUpcomingStatus, isPastAppointment, isCompletedStatus, isCancelledStatus, isNoShowStatus,
 } from "@/data/customers";
 import {
   computeCustomerInsights, generateAiSummary, computeHealthScore, generateCustomerTags,
@@ -42,13 +44,6 @@ function fmtTime(iso: string): string {
   catch { return iso; }
 }
 
-// ─── Appointment status config ────────────────────────────────────────────────
-const APPT_STATUS: Record<CustomerAppointment["status"], { label: string; cls: string }> = {
-  upcoming:  { label: "Upcoming",  cls: "bg-blue-50 text-blue-700 border border-blue-200" },
-  completed: { label: "Completed", cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
-  cancelled: { label: "Cancelled", cls: "bg-slate-100 text-slate-500 border border-slate-200" },
-  "no-show": { label: "No-show",   cls: "bg-red-50 text-red-600 border border-red-200" },
-};
 
 // ─── Overview tab ─────────────────────────────────────────────────────────────
 
@@ -85,7 +80,7 @@ function OverviewTab({
   const appts = getAppointmentsForCustomer(customer.id);
 
   // ── Computed stats ─────────────────────────────────────────────────────────
-  const completed = appts.filter(a => a.status === "completed");
+  const completed = appts.filter(a => isCompletedStatus(a.status));
   const totalSpend = completed.reduce((s, a) => s + a.pricePence, 0);
   const avgSpend   = completed.length > 0 ? Math.round(totalSpend / completed.length) : 0;
 
@@ -93,11 +88,11 @@ function OverviewTab({
   const lastStylist = lastAppt?.staffName ?? null;
   const lastVisit   = lastAppt?.date ?? null;
 
-  const upcomingAppt = [...appts].filter(a => a.status === "upcoming").sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
+  const upcomingAppt = [...appts].filter(a => isUpcomingStatus(a.status)).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
 
-  const noShows  = appts.filter(a => a.status === "no-show").length;
-  const allPast  = appts.filter(a => a.status !== "upcoming").length;
-  const cancelled = appts.filter(a => a.status === "cancelled").length;
+  const noShows   = appts.filter(a => isNoShowStatus(a.status)).length;
+  const allPast   = appts.filter(a => isPastAppointment(a.status)).length;
+  const cancelled = appts.filter(a => isCancelledStatus(a.status)).length;
   const cancelRate = allPast > 0 ? Math.round((cancelled / allPast) * 100) : 0;
 
   // ── Learning engine ────────────────────────────────────────────────────────
@@ -449,11 +444,11 @@ function OverviewTab({
 
 function AppointmentHistoryTab({ customer }: { customer: Customer }) {
   const appts = getAppointmentsForCustomer(customer.id);
-  const upcoming = appts.filter(a => a.status === "upcoming");
-  const past     = appts.filter(a => a.status !== "upcoming");
+  const upcoming = appts.filter(a => isUpcomingStatus(a.status));
+  const past     = appts.filter(a => isPastAppointment(a.status));
 
   const ApptCard = ({ a }: { a: CustomerAppointment }) => {
-    const cfg = APPT_STATUS[a.status];
+    const cfg = APPOINTMENT_STATUS_CONFIG[a.status];
     return (
       <div className="flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-3 hover:border-muted-foreground/20 transition-colors">
         <div className="shrink-0 text-center mt-0.5">
