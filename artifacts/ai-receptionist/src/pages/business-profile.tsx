@@ -13,7 +13,7 @@ import {
   useUpsertBusinessProfile,
   getGetBusinessProfileQueryKey
 } from "@workspace/api-client-react";
-import { BusinessProfileInput } from "@workspace/api-client-react/src/generated/api.schemas";
+import type { BusinessProfileInput } from "@workspace/api-client-react";
 
 const formSchema = z.object({
   businessName: z.string().min(1, "Business name is required"),

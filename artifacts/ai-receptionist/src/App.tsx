@@ -9,6 +9,7 @@ import Dashboard from "@/pages/dashboard";
 import BusinessProfile from "@/pages/business-profile";
 import ServicesPage from "@/pages/services";
 import EmptyPage from "@/pages/empty-page";
+import CalendarPage from "@/pages/calendar-page";
 import { SidebarLayout } from "@/components/layout/sidebar-layout";
 
 const queryClient = new QueryClient();
@@ -20,7 +21,7 @@ function AuthenticatedApp() {
         <Route path="/dashboard" component={Dashboard} />
         <Route path="/business-profile" component={BusinessProfile} />
         <Route path="/services" component={ServicesPage} />
-        <Route path="/calendar" component={() => <EmptyPage title="Calendar" />} />
+        <Route path="/calendar" component={CalendarPage} />
         <Route path="/customers" component={() => <EmptyPage title="Customers" />} />
         <Route path="/messages" component={() => <EmptyPage title="Messages" />} />
         <Route path="/settings" component={() => <EmptyPage title="Settings" />} />

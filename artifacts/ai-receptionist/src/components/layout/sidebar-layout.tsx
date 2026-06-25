@@ -11,14 +11,14 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useHealthCheck } from "@workspace/api-client-react";
+import { useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
 
 export function SidebarLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   
   // Quick health check to ensure API is reachable
-  useHealthCheck({ query: { retry: false } });
+  useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), retry: false } });
 
   const navItems = [
     { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },

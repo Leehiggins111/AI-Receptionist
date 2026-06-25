@@ -70,7 +70,7 @@ const formSchema = z.object({
   name: z.string().min(1, "Service name is required"),
   price: z.coerce.number().min(0, "Price must be at least 0"),
   durationMinutes: z.coerce.number().min(1, "Duration must be at least 1 minute"),
-  description: z.string().optional().nullable(),
+  description: z.string().optional(),
   requiresConsultation: z.boolean().default(false),
   requiresDeposit: z.boolean().default(false),
   aiCanAutoBook: z.boolean().default(true),
