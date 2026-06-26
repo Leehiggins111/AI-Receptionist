@@ -32,6 +32,7 @@ import {
 import { DEMO_STAFF } from "@/data/staff";
 import { DEMO_SERVICES } from "@/data/services";
 import { DEMO_TIME_OFF } from "@/data/time-off";
+import { type RotaWeek, getWeekKey } from "@/data/rota";
 import { format, addDays } from "date-fns";
 import { useStaff } from "@/contexts/staff-context";
 import { useRota } from "@/contexts/rota-context";
@@ -138,7 +139,7 @@ const PERMISSION_DEFS = [
 
 // ─── AI Simulation ────────────────────────────────────────────────────────────
 
-function simulateAI(message: string): SimTestResult {
+function simulateAI(message: string, rotas: RotaWeek[]): SimTestResult {
   const lower = message.toLowerCase();
 
   if (lower.includes("refund") || lower.includes("complaint") || lower.includes("unhappy") || lower.includes("disgusted")) {
@@ -219,34 +220,64 @@ function simulateAI(message: string): SimTestResult {
   if (lower.includes("book") || lower.includes("appointment") || lower.includes("thursday") || lower.includes("friday") || lower.includes("next week") || lower.includes("schedule")) {
     const staffMentioned = DEMO_STAFF.find(s => lower.includes(s.name.toLowerCase()));
     const isColour = lower.includes("balayage") || lower.includes("colour") || lower.includes("highlights");
-    const confidence = staffMentioned && !isColour ? 92 : isColour ? 71 : 85;
+
+    // Check rota confirmation for the target week (next Thursday from demo date = 2 Jul 2026)
+    const targetDate = addDays(new Date("2026-06-25"), 7);
+    const targetWeekKey = getWeekKey(targetDate);
+    const rotaForWeek = rotas.find(r => r.weekKey === targetWeekKey);
+    const rotaConfirmed = rotaForWeek?.status === "confirmed";
+    const rotaIssue = !!(staffMentioned && !rotaConfirmed);
+
+    // Rota unconfirmed for a named stylist is a hard blocker — confidence drops below auto-reply
+    let confidence = staffMentioned && !isColour ? 92 : isColour ? 71 : 85;
+    if (rotaIssue) confidence = Math.min(confidence, 62);
+
+    const reasoningSteps: string[] = [
+      "Customer is requesting an appointment.",
+      staffMentioned ? `Detected stylist preference: ${staffMentioned.name}.` : "No stylist specified — checking preference history.",
+    ];
+    if (isColour) reasoningSteps.push("⚠️ Colour service requires consultation + patch test — cannot auto-book per business rules.");
+    reasoningSteps.push("Checking staff rota and availability for requested date...");
+    if (rotaIssue) {
+      reasoningSteps.push(`⚠️ ${staffMentioned!.name}'s rota for week ${targetWeekKey} is not yet confirmed — cannot guarantee their availability.`);
+      reasoningSteps.push("Confidence too low to proceed. Flagging for owner to confirm schedule before replying.");
+    } else {
+      reasoningSteps.push(confidence >= 90 ? "Rota confirmed — high confidence, replying with available slots." : confidence >= 70 ? "Medium confidence — preparing reply for approval." : "Low confidence — escalating to staff.");
+    }
+
+    const calendarChecks: string[] = [
+      staffMentioned ? `${staffMentioned.name}'s diary checked` : "All stylists checked",
+    ];
+    if (rotaIssue) {
+      calendarChecks.push(`Rota for week ${targetWeekKey}: ${rotaForWeek ? `status "${rotaForWeek.status}"` : "no rota set"} — unconfirmed`);
+      calendarChecks.push("Slot search paused until rota is confirmed by owner");
+    } else {
+      calendarChecks.push("No public holiday conflicts");
+      calendarChecks.push("Lunch break buffer applied");
+      calendarChecks.push(isColour ? "3-hour slot required — limited availability" : "1-hour slot — 4 openings found");
+    }
+
     return {
       intent: "Booking Request",
       confidence,
-      reasoning: [
-        "Customer is requesting an appointment.",
-        staffMentioned ? `Detected stylist preference: ${staffMentioned.name}.` : "No stylist specified — checking preference history.",
-        isColour ? "⚠️ Colour service requires consultation + patch test — cannot auto-book per business rules." : "Service is eligible for auto-booking.",
-        "Checking staff availability for requested date...",
-        confidence >= 90 ? "High confidence — replying with available slots." : confidence >= 70 ? "Medium confidence — preparing reply for approval." : "Low confidence — escalating to staff.",
-      ],
+      reasoning: reasoningSteps,
       knowledgeUsed: [
         "Customer preference profile",
         staffMentioned ? `${staffMentioned.name}'s rota and availability` : "All staff availability",
         ...(isColour ? ["Colour service requires consultation first (business rule)", "Patch test policy"] : []),
+        ...(rotaIssue ? ["Rota must be confirmed before booking a named stylist"] : []),
       ],
-      calendarChecks: [
-        staffMentioned ? `${staffMentioned.name}'s diary checked` : "All stylists checked",
-        "No public holiday conflicts",
-        "Lunch break buffer applied",
-        isColour ? "3-hour slot required — limited availability" : "1-hour slot — 4 openings found",
-      ],
-      suggestedReply: staffMentioned
-        ? `Hi! I can book you in with ${staffMentioned.name}. ${isColour ? "For colour services I'd recommend starting with a free consultation — shall I book that?" : "I have Thursday 2 July at 10:00am or 2:00pm available — which works for you?"}`
-        : "Hi! I'd love to get you booked in. What day works best, and do you have a preferred stylist or service?",
-      bookingActions: isColour
-        ? ["Consultation required — slot search paused", "Awaiting owner confirmation to proceed"]
-        : ["4 available slots found", "Awaiting customer confirmation to lock in"],
+      calendarChecks,
+      suggestedReply: rotaIssue
+        ? `Hi! I'd love to book you in with ${staffMentioned!.name}. I just need to check their schedule for that week — I'll confirm availability with the team and get back to you shortly!`
+        : staffMentioned
+          ? `Hi! I can book you in with ${staffMentioned.name}. ${isColour ? "For colour services I'd recommend starting with a free consultation — shall I book that?" : "I have Thursday 2 July at 10:00am or 2:00pm available — which works for you?"}`
+          : "Hi! I'd love to get you booked in. What day works best, and do you have a preferred stylist or service?",
+      bookingActions: rotaIssue
+        ? [`Rota unconfirmed for week ${targetWeekKey} — slot search blocked`, "Flagged for owner to confirm schedule before replying"]
+        : isColour
+          ? ["Consultation required — slot search paused", "Awaiting owner confirmation to proceed"]
+          : ["4 available slots found", "Awaiting customer confirmation to lock in"],
       decision: confidence >= 90 ? "auto_reply" : confidence >= 70 ? "needs_approval" : "escalate",
     };
   }
@@ -473,7 +504,7 @@ export default function BrainPage() {
     setIsTesting(true);
     setTestResult(null);
     setTimeout(() => {
-      setTestResult(simulateAI(testMessage));
+      setTestResult(simulateAI(testMessage, rotas));
       setIsTesting(false);
     }, 1600);
   }
