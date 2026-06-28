@@ -61,40 +61,17 @@ interface SimTestResult {
   decision: "auto_reply" | "needs_approval" | "escalate";
 }
 
-// ─── Static demo data ──────────────────────────────────────────────────────────
+// ─── Initial state — empty for new businesses ─────────────────────────────────
 
-const INIT_KNOWLEDGE: KnowledgeCard[] = [
-  { id: "k1", rule: "We never do colour corrections on Saturdays.", category: "business_rules", enabled: true, createdAt: "20 Jun 2026" },
-  { id: "k2", rule: "Sarah never works Mondays.", category: "staff_rules", enabled: true, createdAt: "18 Jun 2026" },
-  { id: "k3", rule: "When customers book balayage always recommend a consultation first.", category: "services", enabled: true, createdAt: "15 Jun 2026" },
-  { id: "k4", rule: "Deposits required for all balayage and colour correction bookings.", category: "policies", enabled: true, createdAt: "10 Jun 2026" },
-  { id: "k5", rule: "Jessica Miller prefers early Thursday mornings with Sarah.", category: "customer_rules", enabled: true, createdAt: "8 Jun 2026" },
-  { id: "k6", rule: "We close at 3pm on Christmas Eve.", category: "special_instructions", enabled: true, createdAt: "1 Jun 2026" },
-];
+const INIT_KNOWLEDGE: KnowledgeCard[] = [];
 
-const OVERNIGHT = { conversations: 47, booked: 12, rescheduled: 3, cancelled: 2, reminders: 18, revenue: 2840, awaitingApproval: 3, urgent: 1, timeSaved: "3h 20m" };
+const OVERNIGHT = { conversations: 0, booked: 0, rescheduled: 0, cancelled: 0, reminders: 0, revenue: 0, awaitingApproval: 0, urgent: 0, timeSaved: "0m" };
 
-const AI_ACTIVITY = [
-  { id: "a1", text: "Booked Jessica Miller with Sarah — Thursday 2 July 10:00am", type: "booking", time: "2m ago" },
-  { id: "a2", text: "Sent reminder to Nina Wilson — appointment tomorrow at 11:00am", type: "reminder", time: "18m ago" },
-  { id: "a3", text: "Escalated Ava Davis — cancellation within 24h, awaiting decision", type: "escalated", time: "1h ago" },
-  { id: "a4", text: "Learned: Emma prefers late afternoon appointments", type: "learned", time: "2h ago" },
-  { id: "a5", text: "Replied to Priya Khan — colour consultation booked for July", type: "booking", time: "3h ago" },
-  { id: "a6", text: "Rescheduled Chloe Roberts to Friday 10 July", type: "rescheduled", time: "Yesterday" },
-  { id: "a7", text: "Detected: Sarah near capacity on Fridays — flagging for awareness", type: "learned", time: "Yesterday" },
-];
+const AI_ACTIVITY: { id: string; text: string; type: string; time: string }[] = [];
 
-const AI_LEARNED = [
-  { id: "l1", text: "Jessica consistently prefers Thursday mornings with Sarah", color: "amber" },
-  { id: "l2", text: "Emma has cancelled 3 times this year — late afternoon slots suit her better", color: "orange" },
-  { id: "l3", text: "Sarah is near full capacity on Fridays after 2pm", color: "red" },
-  { id: "l4", text: "Balayage bookings for Christmas are filling up — book out 6 weeks ahead", color: "blue" },
-];
+const AI_LEARNED: { id: string; text: string; color: string }[] = [];
 
-const AI_SUGGESTIONS = [
-  { id: "s1", text: "Would you like me to suggest Samantha when Sarah is fully booked?" },
-  { id: "s2", text: "Would you like me to require deposits for customers with 2+ cancellations this year?" },
-];
+const AI_SUGGESTIONS: { id: string; text: string }[] = [];
 
 const BUSINESS_KNOWLEDGE_SECTIONS = [
   { label: "Business Details", status: "synced", updated: "Today, 9:52am" },
@@ -621,15 +598,15 @@ export default function BrainPage() {
                 <span className="text-xs text-slate-400">Last 30 days</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-3 gap-3">
-                <KpiCard value="89%" label="Automation Rate" sub="Messages handled without human" gradient="bg-gradient-to-br from-indigo-600 to-indigo-800" />
-                <KpiCard value="91%" label="Average Confidence" sub="AI certainty score across replies" gradient="bg-gradient-to-br from-violet-600 to-violet-800" />
-                <KpiCard value="47s" label="Avg Response Time" sub="From message received to reply sent" gradient="bg-gradient-to-br from-blue-600 to-blue-800" />
-                <KpiCard value="2,341" label="Messages Handled" sub="Automatically by your AI" gradient="bg-gradient-to-br from-emerald-600 to-emerald-800" />
-                <KpiCard value="187" label="Appointments Booked" sub="Confirmed without owner input" gradient="bg-gradient-to-br from-teal-600 to-teal-800" />
-                <KpiCard value="34" label="Appointments Rescheduled" sub="Customer requests handled" gradient="bg-gradient-to-br from-cyan-600 to-cyan-800" />
-                <KpiCard value="23" label="Escalations" sub="Complex cases flagged for review" gradient="bg-gradient-to-br from-amber-600 to-amber-800" />
-                <KpiCard value="156h" label="Admin Time Saved" sub="Equivalent to 3.9 working weeks" gradient="bg-gradient-to-br from-orange-600 to-orange-800" />
-                <KpiCard value="£41,200" label="Revenue Generated" sub="Booked directly by your AI" gradient="bg-gradient-to-br from-rose-600 to-rose-800" />
+                <KpiCard value="0%" label="Automation Rate" sub="Messages handled without human" gradient="bg-gradient-to-br from-indigo-600 to-indigo-800" />
+                <KpiCard value="—" label="Average Confidence" sub="AI certainty score across replies" gradient="bg-gradient-to-br from-violet-600 to-violet-800" />
+                <KpiCard value="—" label="Avg Response Time" sub="From message received to reply sent" gradient="bg-gradient-to-br from-blue-600 to-blue-800" />
+                <KpiCard value="0" label="Messages Handled" sub="Automatically by your AI" gradient="bg-gradient-to-br from-emerald-600 to-emerald-800" />
+                <KpiCard value="0" label="Appointments Booked" sub="Confirmed without owner input" gradient="bg-gradient-to-br from-teal-600 to-teal-800" />
+                <KpiCard value="0" label="Appointments Rescheduled" sub="Customer requests handled" gradient="bg-gradient-to-br from-cyan-600 to-cyan-800" />
+                <KpiCard value="0" label="Escalations" sub="Complex cases flagged for review" gradient="bg-gradient-to-br from-amber-600 to-amber-800" />
+                <KpiCard value="0h" label="Admin Time Saved" sub="Equivalent to 0 working weeks" gradient="bg-gradient-to-br from-orange-600 to-orange-800" />
+                <KpiCard value="£0" label="Revenue Generated" sub="Booked directly by your AI" gradient="bg-gradient-to-br from-rose-600 to-rose-800" />
               </div>
             </div>
 
@@ -642,7 +619,12 @@ export default function BrainPage() {
                   <h2 className="text-base font-semibold text-slate-900">What Your AI Learned</h2>
                 </div>
                 <div className="space-y-3">
-                  {AI_LEARNED.map(item => (
+                  {AI_LEARNED.length === 0 ? (
+                    <div className="rounded-xl border border-slate-100 bg-slate-50 p-6 text-center">
+                      <Lightbulb className="w-6 h-6 text-slate-300 mx-auto mb-2" />
+                      <p className="text-sm text-slate-400">No insights yet — patterns will appear as your AI handles conversations.</p>
+                    </div>
+                  ) : AI_LEARNED.map(item => (
                     <div key={item.id} className={`rounded-xl border p-4 flex items-start gap-3 ${item.color === "amber" ? "bg-amber-50 border-amber-100" : item.color === "orange" ? "bg-orange-50 border-orange-100" : item.color === "red" ? "bg-red-50 border-red-100" : "bg-blue-50 border-blue-100"}`}>
                       <Lightbulb className={`w-4 h-4 mt-0.5 shrink-0 ${item.color === "amber" ? "text-amber-500" : item.color === "orange" ? "text-orange-500" : item.color === "red" ? "text-red-500" : "text-blue-500"}`} />
                       <p className={`text-sm font-medium ${item.color === "amber" ? "text-amber-800" : item.color === "orange" ? "text-orange-800" : item.color === "red" ? "text-red-800" : "text-blue-800"}`}>{item.text}</p>
@@ -682,7 +664,12 @@ export default function BrainPage() {
                   <span className="text-xs text-slate-400">Last 24 hours</span>
                 </div>
                 <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  {AI_ACTIVITY.map((item, i) => {
+                  {AI_ACTIVITY.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
+                      <Zap className="w-6 h-6 text-slate-300 mb-2" />
+                      <p className="text-sm text-slate-400">No activity yet — actions will appear here once your AI starts handling messages.</p>
+                    </div>
+                  ) : AI_ACTIVITY.map((item, i) => {
                     const Icon = activityIcon(item.type);
                     return (
                       <div key={item.id} className={`flex items-start gap-3 px-4 py-3.5 ${i < AI_ACTIVITY.length - 1 ? "border-b border-slate-100" : ""}`}>

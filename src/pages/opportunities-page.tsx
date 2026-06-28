@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Sparkles, RefreshCw, Zap, Clock, ChevronRight } from "lucide-react";
+import { Sparkles, RefreshCw, Zap, Clock, ChevronRight, Lightbulb } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageContainer } from "@/components/layout/page-container";
 import {
-  DEMO_OPPORTUNITIES, PRIORITY_CONFIG, TYPE_CONFIG,
+  PRIORITY_CONFIG, TYPE_CONFIG,
   type OpportunityPriority, type Opportunity,
 } from "@/data/opportunities";
 
@@ -113,18 +113,21 @@ function OpportunityCard({ opp }: { opp: Opportunity }) {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
+// Opportunities start empty — they are generated as customers and activity accumulate.
+const OPPORTUNITIES: Opportunity[] = [];
+
 export default function OpportunitiesPage() {
   const [activeFilter, setActiveFilter] = useState<OpportunityPriority | "all">("all");
 
   const filtered = activeFilter === "all"
-    ? DEMO_OPPORTUNITIES
-    : DEMO_OPPORTUNITIES.filter(o => o.priority === activeFilter);
+    ? OPPORTUNITIES
+    : OPPORTUNITIES.filter(o => o.priority === activeFilter);
 
   const counts = {
-    all:    DEMO_OPPORTUNITIES.length,
-    high:   DEMO_OPPORTUNITIES.filter(o => o.priority === "high").length,
-    medium: DEMO_OPPORTUNITIES.filter(o => o.priority === "medium").length,
-    low:    DEMO_OPPORTUNITIES.filter(o => o.priority === "low").length,
+    all:    OPPORTUNITIES.length,
+    high:   OPPORTUNITIES.filter(o => o.priority === "high").length,
+    medium: OPPORTUNITIES.filter(o => o.priority === "medium").length,
+    low:    OPPORTUNITIES.filter(o => o.priority === "low").length,
   };
 
   const highCount = counts.high;
@@ -143,17 +146,14 @@ export default function OpportunitiesPage() {
             )}
           </div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            {/* Live analysis indicator */}
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-muted-foreground/30" />
             </span>
-            <span>{counts.all} opportunities detected · Analysed 2 minutes ago</span>
+            <span>No opportunities yet — they appear as your customer activity grows</span>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* AI Automation status */}
           <div className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-muted border border-border text-muted-foreground">
             <Zap className="h-3.5 w-3.5" />
             <span className="font-medium">AI Automation</span>
@@ -197,12 +197,16 @@ export default function OpportunitiesPage() {
         ))}
       </div>
 
-      {/* Opportunity list */}
+      {/* Empty state */}
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-24 text-center">
-          <Sparkles className="h-10 w-10 text-muted-foreground/40 mb-3" />
-          <p className="text-muted-foreground font-medium">No opportunities in this category</p>
-          <p className="text-sm text-muted-foreground/70 mt-1">Switch to another filter to see all opportunities.</p>
+          <div className="h-14 w-14 rounded-full bg-primary/10 flex items-center justify-center mb-4">
+            <Lightbulb className="h-7 w-7 text-primary" />
+          </div>
+          <h3 className="text-lg font-semibold mb-2">No opportunities yet</h3>
+          <p className="text-muted-foreground max-w-sm">
+            As your AI receptionist handles messages and customers book appointments, it will surface re-booking opportunities, lapsed clients, and revenue alerts here.
+          </p>
         </div>
       ) : (
         <div className="space-y-3 pb-8">
