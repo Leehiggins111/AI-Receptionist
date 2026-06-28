@@ -46,6 +46,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Pencil, Trash2, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { useAuth } from "@/contexts/auth-context";
 
 // ─── Local Service type ───────────────────────────────────────────────────────
 
@@ -60,25 +61,13 @@ export interface Service {
   aiCanAutoBook: boolean;
 }
 
-// ─── Demo seed data ───────────────────────────────────────────────────────────
+// ─── Storage helpers ──────────────────────────────────────────────────────────
 
-const DEMO_SERVICES: Omit<Service, "id">[] = [
-  { name: "Dry Cut",          price: 25,  durationMinutes:  30, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true  },
-  { name: "Cut & Blow Dry",   price: 40,  durationMinutes:  60, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true  },
-  { name: "Kids Cut",         price: 15,  durationMinutes:  30, requiresConsultation: false, requiresDeposit: false, aiCanAutoBook: true  },
-  { name: "Full Colour",      price: 95,  durationMinutes: 180, requiresConsultation: true,  requiresDeposit: true,  aiCanAutoBook: false },
-  { name: "Highlights",       price: 90,  durationMinutes: 150, requiresConsultation: true,  requiresDeposit: true,  aiCanAutoBook: false },
-  { name: "Balayage",         price: 120, durationMinutes: 180, requiresConsultation: true,  requiresDeposit: true,  aiCanAutoBook: false },
-];
-
-const LS_KEY = "services";
-
-function loadFromStorage(): Service[] {
+function loadFromStorage(key: string): Service[] {
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    // Validate: must be an array of objects with at least id and name
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
       (s): s is Service =>
@@ -89,14 +78,6 @@ function loadFromStorage(): Service[] {
     );
   } catch {
     return [];
-  }
-}
-
-function saveToStorage(services: Service[]): void {
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify(services));
-  } catch {
-    // quota exceeded or private mode — silently ignore
   }
 }
 
@@ -132,8 +113,10 @@ const EMPTY_FORM: FormValues = {
 
 export default function ServicesPage() {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const servicesKey = `services-${user!.id}`;
 
-  const [services, setServices] = useState<Service[]>(loadFromStorage);
+  const [services, setServices] = useState<Service[]>(() => loadFromStorage(servicesKey));
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
@@ -149,7 +132,7 @@ export default function ServicesPage() {
 
   function persist(updated: Service[]) {
     setServices(updated);
-    saveToStorage(updated);
+    localStorage.setItem(servicesKey, JSON.stringify(updated));
   }
 
   function openCreateDialog() {
@@ -208,15 +191,6 @@ export default function ServicesPage() {
     setServiceToDelete(null);
   }
 
-  function handleSeedData() {
-    const seeded: Service[] = DEMO_SERVICES.map((s, i) => ({
-      id: nextId(services) + i,
-      ...s,
-    }));
-    persist([...services, ...seeded]);
-    toast({ title: "Demo data added", description: "6 hair salon services have been added." });
-  }
-
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
@@ -230,10 +204,6 @@ export default function ServicesPage() {
           </p>
         </div>
         <div className="flex items-center space-x-2">
-          <Button variant="outline" onClick={handleSeedData}>
-            <Sparkles className="mr-2 h-4 w-4" />
-            Seed Demo Data
-          </Button>
           <Button onClick={openCreateDialog} className="bg-primary hover:bg-primary/90 text-primary-foreground">
             <Plus className="mr-2 h-4 w-4" /> Add Service
           </Button>

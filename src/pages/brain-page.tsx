@@ -24,20 +24,21 @@ import {
   queryCustomerPreferredStylist,
   type AiBrainContext,
 } from "@/lib/ai-brain";
-import {
-  DEMO_CUSTOMERS,
-  DEMO_CUSTOMER_APPOINTMENTS,
-  DEMO_CUSTOMER_MESSAGES,
-} from "@/data/customers";
-import { DEMO_STAFF } from "@/data/staff";
-import { DEMO_SERVICES } from "@/data/services";
-import { DEMO_TIME_OFF } from "@/data/time-off";
 import { type RotaWeek, getWeekKey } from "@/data/rota";
 import { format, addDays } from "date-fns";
 import { useStaff } from "@/contexts/staff-context";
 import { useRota } from "@/contexts/rota-context";
 import { useTimeOff } from "@/contexts/time-off-context";
+import { useAuth } from "@/contexts/auth-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { StaffMember } from "@/data/staff";
+
+// ─── Minimal service shape used by the simulator ──────────────────────────────
+interface UserService {
+  name: string;
+  price: number;
+  requiresDeposit?: boolean;
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -139,7 +140,7 @@ const PERMISSION_DEFS = [
 
 // ─── AI Simulation ────────────────────────────────────────────────────────────
 
-function simulateAI(message: string, rotas: RotaWeek[]): SimTestResult {
+function simulateAI(message: string, rotas: RotaWeek[], staff: StaffMember[], services: UserService[]): SimTestResult {
   const lower = message.toLowerCase();
 
   if (lower.includes("refund") || lower.includes("complaint") || lower.includes("unhappy") || lower.includes("disgusted")) {
@@ -198,34 +199,34 @@ function simulateAI(message: string, rotas: RotaWeek[]): SimTestResult {
   }
 
   if (lower.includes("price") || lower.includes("cost") || lower.includes("how much") || lower.includes("charge")) {
-    const svc = DEMO_SERVICES.find(s => lower.includes(s.name.toLowerCase()));
+    const svc = services.find(s => lower.includes(s.name.toLowerCase()));
     return {
       intent: "Price Enquiry",
       confidence: 97,
       reasoning: [
         "Customer is asking about pricing.",
-        svc ? `Matched service: ${svc.name} — £${(svc.pricePence / 100).toFixed(0)}.` : "Searching service catalogue for relevant prices.",
+        svc ? `Matched service: ${svc.name} — £${svc.price.toFixed(0)}.` : "Searching service catalogue for relevant prices.",
         "Price information is accurate and public — auto-replying with full confidence.",
       ],
       knowledgeUsed: ["Service catalogue", "Current price list"],
       calendarChecks: [],
       suggestedReply: svc
-        ? `Our ${svc.name} is £${(svc.pricePence / 100).toFixed(0)}${svc.requiresDeposit ? " and requires a deposit to secure your booking" : ""}. Would you like to book?`
-        : "Our prices start from £15 for a Kids Cut and £25 for a Dry Cut, up to £120 for Balayage and £150 for Colour Correction. Shall I send you our full price list?",
+        ? `Our ${svc.name} is £${svc.price.toFixed(0)}${svc.requiresDeposit ? " and requires a deposit to secure your booking" : ""}. Would you like to book?`
+        : "I'd be happy to help with pricing — could you let me know which service you're interested in?",
       bookingActions: [],
       decision: "auto_reply",
     };
   }
 
   if (lower.includes("book") || lower.includes("appointment") || lower.includes("thursday") || lower.includes("friday") || lower.includes("next week") || lower.includes("schedule")) {
-    const staffMentioned = DEMO_STAFF.find(s => lower.includes(s.name.toLowerCase()));
+    const staffMentioned = staff.find(s => lower.includes(s.name.toLowerCase()));
     const isColour = lower.includes("balayage") || lower.includes("colour") || lower.includes("highlights");
 
     // Check rota confirmation for the target week (next Thursday from demo date = 2 Jul 2026)
     const targetDate = addDays(new Date("2026-06-25"), 7);
     const targetWeekKey = getWeekKey(targetDate);
     const rotaForWeek = rotas.find(r => r.weekKey === targetWeekKey);
-    const rotaConfirmed = rotaForWeek?.status === "published" || rotaForWeek?.status === "confirmed";
+    const rotaConfirmed = rotaForWeek?.status === "confirmed";
     const rotaIssue = !!(staffMentioned && !rotaConfirmed);
 
     // Rota unconfirmed for a named stylist is a hard blocker — confidence drops below auto-reply
@@ -405,9 +406,18 @@ function NoResult({ message }: { message: string }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function BrainPage() {
+  const { user } = useAuth();
   const { staff } = useStaff();
   const { rotas } = useRota();
   const { records: timeOffRecords } = useTimeOff();
+
+  // Load this user's services from localStorage (same key as services page)
+  const userServices = useState<UserService[]>(() => {
+    try {
+      const raw = localStorage.getItem(`services-${user!.id}`);
+      return raw ? JSON.parse(raw) : [];
+    } catch { return []; }
+  })[0];
 
   const today = useMemo(() => new Date("2026-06-25"), []);
   const tomorrow = format(addDays(today, 1), "yyyy-MM-dd");
@@ -418,12 +428,13 @@ export default function BrainPage() {
   const greeting = hour < 12 ? "Good Morning" : hour < 17 ? "Good Afternoon" : "Good Evening";
   const GreetIcon = hour >= 19 ? Moon : Sun;
 
-  // Brain context (for Intelligence tab)
+  // Brain context (for Intelligence tab) — uses real user data, empty arrays for
+  // customers/appointments/messages until a customer pipeline is wired in.
   const [compiledAt, setCompiledAt] = useState(() => Date.now());
   const brain = useMemo<AiBrainContext>(() => buildAiBrainContext(
-    DEMO_CUSTOMERS, DEMO_CUSTOMER_APPOINTMENTS, DEMO_CUSTOMER_MESSAGES,
-    staff.length > 0 ? staff : DEMO_STAFF, DEMO_SERVICES,
-    timeOffRecords.length > 0 ? timeOffRecords : DEMO_TIME_OFF,
+    [], [], [],
+    staff, userServices as never,
+    timeOffRecords,
     rotas, today,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [compiledAt]);
@@ -504,7 +515,7 @@ export default function BrainPage() {
     setIsTesting(true);
     setTestResult(null);
     setTimeout(() => {
-      setTestResult(simulateAI(testMessage, rotas));
+      setTestResult(simulateAI(testMessage, rotas, staff, userServices));
       setIsTesting(false);
     }, 1600);
   }

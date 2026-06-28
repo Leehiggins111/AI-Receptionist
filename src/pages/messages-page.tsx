@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useLocation } from "wouter";
 import {
-  DEMO_CONVERSATIONS,
   STATUS_CONFIG,
   type Conversation,
   type ConversationMessage,
@@ -14,14 +13,8 @@ import {
   type TimelineEvent,
   type TimelineEventType,
 } from "@/data/messages";
-import {
-  DEMO_CUSTOMERS, BOOKING_PREFERENCES,
-  DEMO_CUSTOMER_APPOINTMENTS, DEMO_CUSTOMER_MESSAGES,
-} from "@/data/customers";
-import { DEMO_STAFF }    from "@/data/staff";
-import { DEMO_SERVICES } from "@/data/services";
-import { DEMO_TIME_OFF } from "@/data/time-off";
 import { buildAiBrainContext } from "@/lib/ai-brain";
+import { useAuth } from "@/contexts/auth-context";
 import { useStaff }   from "@/contexts/staff-context";
 import { useRota }    from "@/contexts/rota-context";
 import { useTimeOff } from "@/contexts/time-off-context";
@@ -35,7 +28,6 @@ import {
   StickyNote, Bell, Loader2, CalendarClock, Cpu, CircleCheck,
 } from "lucide-react";
 import { buildBookingTimelineEvents, checkRealAvailability } from "@/lib/booking-engine";
-import { getWeekKey } from "@/data/rota";
 import { buildBookingConfirmedNotifications } from "@/data/notifications";
 import { useNotifications } from "@/contexts/notifications-context";
 import { Button }   from "@/components/ui/button";
@@ -455,7 +447,7 @@ function SmartActionsPanel({ intent, rotaUnconfirmed, onSetReply, onNeedsHuman, 
       {rotaUnconfirmed && (
         <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border-b border-amber-200">
           <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-          <p className="text-[11px] font-semibold text-amber-800">Rota unconfirmed — booking is blocked until the rota for this week is confirmed.</p>
+          <p className="text-[11px] font-semibold text-amber-800">Rota unconfirmed — booking is blocked until the July rota is published.</p>
         </div>
       )}
       <div className="px-4 py-3 bg-white flex flex-wrap gap-2">
@@ -661,21 +653,11 @@ function BookingSummaryCard({
       staffList:            staff,
       rotas,
       timeOffRecords:       timeOffRecs,
-      existingAppointments: DEMO_CUSTOMER_APPOINTMENTS,
+      existingAppointments: [],
     });
   }, [suggestion.staffId, selDateISO, selTime24, suggestion.duration, staff, rotas, timeOffRecs]);
 
-  // Compute rota-confirmed state live from context rather than the stale static flag.
-  // Treats any status other than "not_set" or "draft" as confirmed/published.
-  const rotaUnconfirmed = useMemo(() => {
-    if (!selDateISO) return suggestion.rotaUnconfirmed ?? false;
-    const weekKey = getWeekKey(new Date(selDateISO + "T12:00:00"));
-    const matched = rotas.find((r) => r.weekKey === weekKey);
-    const isConfirmed = !!matched && matched.status !== "not_set" && matched.status !== "draft";
-    return !isConfirmed;
-  }, [selDateISO, rotas, suggestion.rotaUnconfirmed]);
-
-  const isBlocked = rotaUnconfirmed || (realCheck !== null && !realCheck.available);
+  const isBlocked = !!suggestion.rotaUnconfirmed || (realCheck !== null && !realCheck.available);
 
   function pick(t24: string, dateISO?: string, dateLabel?: string) {
     setSelTime24(t24);
@@ -758,7 +740,7 @@ function BookingSummaryCard({
           <span className={`inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ${typeCfg.bg} ${typeCfg.text}`}>
             {typeCfg.label}
           </span>
-          {rotaUnconfirmed ? (
+          {suggestion.rotaUnconfirmed ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
               <AlertTriangle className="w-3 h-3" /> Rota Unconfirmed
             </span>
@@ -837,7 +819,7 @@ function BookingSummaryCard({
               <span className="flex items-center gap-2 text-[12px] text-slate-500 shrink-0">
                 <Info className="w-3.5 h-3.5 text-slate-400" />Status
               </span>
-              {rotaUnconfirmed ? (
+              {suggestion.rotaUnconfirmed ? (
                 <span className="text-[11px] font-bold text-amber-700">⚠ Rota Unconfirmed</span>
               ) : realCheck === null ? (
                 <span className="text-[11px] font-bold text-slate-400">—</span>
@@ -971,14 +953,14 @@ function BookingSummaryCard({
       )}
 
       {/* Rota block warning */}
-      {rotaUnconfirmed && (
+      {suggestion.rotaUnconfirmed && (
         <div className="px-5 py-3.5 bg-amber-50 border-b border-amber-200">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
               <p className="text-[12px] font-bold text-amber-800">Booking blocked — rota not confirmed</p>
               <p className="text-[11px] text-amber-700 mt-0.5">
-                The rota for this week hasn't been confirmed yet. Confirm the rota before booking to avoid
+                The July rota hasn't been published yet. Confirm the rota before booking to avoid
                 committing to a slot that may not be available.
               </p>
             </div>
@@ -992,7 +974,7 @@ function BookingSummaryCard({
           size="sm"
           disabled={isBlocked}
           title={
-            rotaUnconfirmed ? "Publish the rota before confirming this appointment"
+            suggestion.rotaUnconfirmed ? "Publish the July rota before confirming this appointment"
             : isBlocked ? "Select an available slot to confirm"
             : undefined
           }
@@ -1005,7 +987,7 @@ function BookingSummaryCard({
           onClick={() => { if (!isBlocked) onConfirm(); }}
         >
           <CalendarCheck className="w-3.5 h-3.5" />
-          {rotaUnconfirmed ? "Rota unconfirmed"
+          {suggestion.rotaUnconfirmed ? "Rota unconfirmed"
             : isBlocked ? "Slot unavailable"
             : "Confirm Booking"}
         </Button>
@@ -1087,15 +1069,15 @@ function CustomerContextPanel({ customerId, pendingActions, onTogglePending }: {
   const { records: timeOffRecords } = useTimeOff();
   const today = useMemo(() => new Date("2026-06-25"), []);
   const brain = useMemo(() => buildAiBrainContext(
-    DEMO_CUSTOMERS, DEMO_CUSTOMER_APPOINTMENTS, DEMO_CUSTOMER_MESSAGES,
-    staff.length > 0 ? staff : DEMO_STAFF, DEMO_SERVICES,
-    timeOffRecords.length > 0 ? timeOffRecords : DEMO_TIME_OFF, rotas, today,
+    [], [], [],
+    staff, [] as never,
+    timeOffRecords, rotas, today,
   ), [staff, timeOffRecords, rotas, today]);
 
-  const customer = DEMO_CUSTOMERS.find((c) => c.id === customerId);
+  // No real customer pipeline yet — panel only renders when a conversation has a matched customer
   const ck = brain.customers.find((c) => c.id === customerId);
-  const prefs = BOOKING_PREFERENCES[customerId];
-  if (!customer || !ck) return null;
+  if (!ck) return null;
+  const customer = { name: ck.name ?? "Customer", phone: "", status: "active", id: customerId };
 
   const tierCls: Record<string, string> = {
     Excellent: "bg-emerald-100 text-emerald-700", Good: "bg-blue-100 text-blue-700",
@@ -1199,8 +1181,22 @@ function CustomerContextPanel({ customerId, pendingActions, onTogglePending }: {
 export default function MessagesPage() {
   const [, navigate]  = useLocation();
   const { addNotifications } = useNotifications();
-  const [conversations, setConversations] = useState<Conversation[]>(DEMO_CONVERSATIONS);
-  const [selectedId,  setSelectedId]  = useState<string>(DEMO_CONVERSATIONS[0].id);
+  const { user } = useAuth();
+  const conversationsKey = `conversations-${user!.id}`;
+
+  const [conversations, setConversations] = useState<Conversation[]>(() => {
+    try {
+      const raw = localStorage.getItem(conversationsKey);
+      return raw ? (JSON.parse(raw) as Conversation[]) : [];
+    } catch { return []; }
+  });
+  const [selectedId,  setSelectedId]  = useState<string | null>(() => {
+    try {
+      const raw = localStorage.getItem(conversationsKey);
+      const parsed = raw ? (JSON.parse(raw) as Conversation[]) : [];
+      return parsed.length > 0 ? parsed[0].id : null;
+    } catch { return null; }
+  });
   const [replyText,   setReplyText]   = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus,setFilterStatus]= useState<MessageStatus|"all">("all");
@@ -1208,19 +1204,12 @@ export default function MessagesPage() {
   const [bookingStep,   setBookingStep]   = useState<number>(0);
   const [newEventIds,   setNewEventIds]   = useState<Set<string>>(new Set());
   const threadEndRef  = useRef<HTMLDivElement>(null);
-  const selected = conversations.find((c) => c.id === selectedId)!;
-  const { rotas: allRotas } = useRota();
+  const selected = conversations.find((c) => c.id === selectedId) ?? null;
 
-  // Live rota check for the SmartActionsPanel booking date.
-  // Treats any status other than "not_set" or "draft" as confirmed/published.
-  const selectedRotaUnconfirmed = useMemo(() => {
-    const dateISO = selected?.bookingSuggestion?.dateISO;
-    if (!dateISO) return selected?.bookingSuggestion?.rotaUnconfirmed ?? false;
-    const weekKey = getWeekKey(new Date(dateISO + "T12:00:00"));
-    const matched = allRotas.find((r) => r.weekKey === weekKey);
-    const isConfirmed = !!matched && matched.status !== "not_set" && matched.status !== "draft";
-    return !isConfirmed;
-  }, [selected?.bookingSuggestion?.dateISO, selected?.bookingSuggestion?.rotaUnconfirmed, allRotas]);
+  // Persist conversations to localStorage on every change
+  useEffect(() => {
+    localStorage.setItem(conversationsKey, JSON.stringify(conversations));
+  }, [conversations, conversationsKey]);
 
   useEffect(() => { threadEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [selectedId, conversations]);
 
@@ -1480,7 +1469,7 @@ export default function MessagesPage() {
                     </div>
                     <SmartActionsPanel
                       intent={selected.intent}
-                      rotaUnconfirmed={selectedRotaUnconfirmed}
+                      rotaUnconfirmed={selected.bookingSuggestion?.rotaUnconfirmed}
                       onSetReply={setReplyText}
                       onNeedsHuman={() => markNeedsHuman(selected.id)}
                       onMarkBooked={() => triggerBookingConfirmation(selected.id)}
